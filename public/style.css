@@ -1061,14 +1061,21 @@ body.embed-mode code {
     gap: 10px;
 }
 
-/* EMBED MODE INSIDE APP IFRAME (NO DUPLICATE HEADER/FOOTER/GAPS) */
+/* EMBED MODE INSIDE APP IFRAME (COMPACT STATUS BAR, NO DUPLICATE LOGO/FOOTER) */
 body.embed-mode {
     overflow-y: auto;
 }
-body.embed-mode .app-header,
-body.embed-mode .header-divider,
+body.embed-mode .logo,
 body.embed-mode .app-footer {
     display: none !important;
+}
+body.embed-mode .app-header {
+    padding: 0 0 4px 0;
+}
+body.embed-mode .header-divider {
+    border-bottom-width: 1px;
+    margin-top: 0;
+    margin-bottom: 4px;
 }
 body.embed-mode .wrap {
     width: 100%;

@@ -451,7 +451,7 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 		}
 	}
 
-	randSlug := randomSlug(4)
+	randSlug := randomSlug(5)
 
 	var shortURL_R, shortURL_S string
 	if isQuick && useShortlink && cfg.ShortlinkGateway != "" && !strings.EqualFold(cfg.ShortlinkGateway, "none") {
@@ -464,10 +464,10 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 		}
 	}
 
-	// Duy trì gia hạn TTL shortlink mỗi 15 phút nếu có shortlink
+	// Duy trì gia hạn TTL shortlink mỗi 45 phút nếu có shortlink
 	if shortURL_R != "" {
 		go func() {
-			ticker := time.NewTicker(15 * time.Minute)
+			ticker := time.NewTicker(45 * time.Minute)
 			defer ticker.Stop()
 			for {
 				select {
@@ -565,7 +565,7 @@ func registerShortlinkWithGateway(gatewayURL, slug, targetURL string) (string, s
 	reqBody, _ := json.Marshal(map[string]interface{}{
 		"slug":   slug,
 		"target": targetURL,
-		"ttl":    1800,
+		"ttl":    3600,
 	})
 
 	client := &http.Client{Timeout: 3500 * time.Millisecond}

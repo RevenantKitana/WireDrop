@@ -30,6 +30,13 @@
         box.scrollTop = box.scrollHeight;
     }
 
+    function genRandomSlug(len = 5) {
+        const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let out = "";
+        for (let i = 0; i < len; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+        return out;
+    }
+
     let currentSnap = null;
     let configLoadedOnce = false;
     let activeScreen = "launcher"; // "launcher", "workspace", "settings"
@@ -37,6 +44,8 @@
     let activeRole = "s";
     let pendingAutoEnterInternet = false;
     let prevScreenBeforeSettings = "launcher";
+    let defaultRoomSlug = genRandomSlug(5);
+    const shortlinksBySlug = {};   // Cache { [slug]: { short_r, short_s } } đã đăng ký thật trên Gateway
 
     function showScreen(name) {
         activeScreen = name;
@@ -48,7 +57,7 @@
 
     function loadInWorkspace(slug, role) {
         slug = (slug || "").trim().toLowerCase().replace(/[^a-z0-9\-]/g, "");
-        if (!slug) slug = "88";
+        if (!slug) slug = defaultRoomSlug;
         activeRole = role;
         $("simpleRoomInput").value = slug;
         $("btnSimpleSend").className = role === "s" ? "btn-black" : "btn-white";
@@ -58,20 +67,31 @@
     }
 
     function updateShareBar() {
-        const slug = ($("simpleRoomInput").value || "88").trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || "88";
+        const slug = ($("simpleRoomInput").value || defaultRoomSlug).trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || defaultRoomSlug;
         const suffix = activeRole === "s" ? "r" : "s";
+        const btnShorten = $("btnWorkspaceShorten");
         if (workspaceMode === "internet" && currentSnap && currentSnap.public_url) {
-            const base = currentSnap.short_r ? currentSnap.short_r.replace(/\/[^/]+$/, "") : currentSnap.public_url;
-            $("workspaceShareLabel").textContent = activeRole === "s" ? "LINK NHẬN:" : "LINK GỬI:";
-            $("workspaceShareUrl").textContent = `${base}/${slug}-${suffix}`;
+            const cached = shortlinksBySlug[slug];
+            const url = cached
+                ? (suffix === "r" ? cached.short_r : cached.short_s)
+                : `${currentSnap.public_url}/${slug}-${suffix}`;
+            $("workspaceShareLabel").textContent = activeRole === "s" ? "LINK CHO BÊN NHẬN:" : "LINK CHO BÊN GỬI:";
+            $("workspaceShareUrl").textContent = url;
             $("workspaceShareBox").style.display = "flex";
+            if (btnShorten) {
+                btnShorten.style.display = "inline-block";
+                btnShorten.textContent = cached ? "✓ ĐÃ RÚT GỌN" : "⚡ RÚT GỌN";
+                btnShorten.disabled = !!cached;
+            }
         } else if (workspaceMode === "local" && currentSnap) {
             const base = currentSnap.lan_url || currentSnap.local_url || "http://127.0.0.1:8080";
-            $("workspaceShareLabel").textContent = "LINK NỘI BỘ:";
+            $("workspaceShareLabel").textContent = activeRole === "s" ? "NỘI BỘ (NHẬN):" : "NỘI BỘ (GỬI):";
             $("workspaceShareUrl").textContent = `${base}/${slug}-${suffix}`;
             $("workspaceShareBox").style.display = "flex";
+            if (btnShorten) btnShorten.style.display = "none";
         } else {
             $("workspaceShareBox").style.display = "none";
+            if (btnShorten) btnShorten.style.display = "none";
         }
     }
 
@@ -80,7 +100,10 @@
         showScreen("workspace");
         const curSrc = $("aioFrame").getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-            loadInWorkspace($("simpleRoomInput").value || "88", activeRole);
+            const initialSlug = (mode === "internet" && currentSnap && currentSnap.short_slug)
+                ? currentSnap.short_slug
+                : ($("simpleRoomInput").value || defaultRoomSlug);
+            loadInWorkspace(initialSlug, activeRole);
         } else {
             updateShareBar();
         }
@@ -88,6 +111,12 @@
 
     function applyStatus(snap) {
         currentSnap = snap;
+        if (snap.short_slug && snap.short_r && snap.short_s) {
+            shortlinksBySlug[snap.short_slug] = { short_r: snap.short_r, short_s: snap.short_s };
+        }
+        if (!snap.running) {
+            Object.keys(shortlinksBySlug).forEach((k) => delete shortlinksBySlug[k]);
+        }
         $("roomsCount").textContent = snap.active_rooms_count ?? 0;
 
         if (snap.cloudflared_ready) {
@@ -289,6 +318,35 @@
     $("btnSimpleRecv").addEventListener("click", () => loadInWorkspace($("simpleRoomInput").value, "r"));
     $("simpleRoomInput").addEventListener("keydown", (e) => {
         if (e.key === "Enter") loadInWorkspace($("simpleRoomInput").value, activeRole);
+    });
+    $("simpleRoomInput").addEventListener("input", updateShareBar);
+
+    $("btnWorkspaceShorten").addEventListener("click", async () => {
+        const slug = ($("simpleRoomInput").value || defaultRoomSlug).trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || defaultRoomSlug;
+        const btn = $("btnWorkspaceShorten");
+        btn.textContent = "ĐANG TẠO...";
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/shorten", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ slug })
+            });
+            const data = await res.json();
+            if (data && !data.fallback && (data.short_r || data.short_s)) {
+                shortlinksBySlug[slug] = { short_r: data.short_r, short_s: data.short_s };
+                updateShareBar();
+                showToast(`[✓ ĐÃ TẠO SHORTLINK CHO /${slug} (-s & -r)]`);
+            } else {
+                btn.textContent = "⚡ RÚT GỌN";
+                btn.disabled = false;
+                showToast("[KHÔNG THỂ TẠO SHORTLINK]");
+            }
+        } catch (_) {
+            btn.textContent = "⚡ RÚT GỌN";
+            btn.disabled = false;
+            showToast("[LỖI KẾT NỐI SHORTLINK GATEWAY]");
+        }
     });
 
     $("btnRefreshRooms").addEventListener("click", refreshRooms);

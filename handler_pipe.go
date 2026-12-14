@@ -134,6 +134,10 @@ func handleSender(w http.ResponseWriter, r *http.Request) {
 
 			// Chỉ lấy duy nhất file đầu tiên theo nguyên tắc Single Atomic Slot
 			header := files[0]
+			if maxBytes := getMaxFileSizeBytes(); maxBytes > 0 && header.Size > maxBytes {
+				http.Error(w, fmt.Sprintf("File vượt giới hạn %dMB của bản Web công khai. Vui lòng tải WireDrop App tại: %s", maxBytes/(1024*1024), getToolDownloadURL()), http.StatusRequestEntityTooLarge)
+				return
+			}
 			file, err := header.Open()
 			if err != nil {
 				http.Error(w, "Cannot open file", http.StatusInternalServerError)
@@ -549,6 +553,12 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 			totalChunks = room.ChunkSess.TotalChunks
 			chunkSize = room.ChunkSess.ChunkSize
 		}
+		var publicURL, lanURL string
+		if isLocalhostRequest(r) {
+			snap := hostCtrl.Snapshot()
+			publicURL = snap.PublicURL
+			lanURL = snap.LanURL
+		}
 		respData := map[string]interface{}{
 			"status":          "ok",
 			"slug":            room.Slug,
@@ -563,6 +573,10 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 			"chunked":         isChunked,
 			"total_chunks":    totalChunks,
 			"chunk_size":      chunkSize,
+			"public_url":      publicURL,
+			"lan_url":         lanURL,
+			"max_file_size":   getMaxFileSizeBytes(),
+			"tool_url":        getToolDownloadURL(),
 		}
 		room.RUnlock()
 		_ = json.NewEncoder(w).Encode(respData)
@@ -625,6 +639,12 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 		initTotalChunks = room.ChunkSess.TotalChunks
 		initChunkSize = room.ChunkSess.ChunkSize
 	}
+	var initPublicURL, initLanURL string
+	if isLocalhostRequest(r) {
+		snap := hostCtrl.Snapshot()
+		initPublicURL = snap.PublicURL
+		initLanURL = snap.LanURL
+	}
 	initData, _ := json.Marshal(map[string]interface{}{
 		"slug":            room.Slug,
 		"sender_paired":   room.SenderConn != nil,
@@ -638,6 +658,10 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 		"chunked":         initChunked,
 		"total_chunks":    initTotalChunks,
 		"chunk_size":      initChunkSize,
+		"public_url":      initPublicURL,
+		"lan_url":         initLanURL,
+		"max_file_size":   getMaxFileSizeBytes(),
+		"tool_url":        getToolDownloadURL(),
 	})
 	room.RUnlock()
 
@@ -707,6 +731,10 @@ func handleChunkUpload(w http.ResponseWriter, r *http.Request) {
 		fileName = "unnamed.bin"
 	}
 	totalSize, _ := strconv.ParseInt(r.Header.Get("X-File-Size"), 10, 64)
+	if maxBytes := getMaxFileSizeBytes(); maxBytes > 0 && totalSize > maxBytes {
+		http.Error(w, fmt.Sprintf("File vượt giới hạn %dMB của bản Web công khai. Vui lòng tải WireDrop App tại: %s", maxBytes/(1024*1024), getToolDownloadURL()), http.StatusRequestEntityTooLarge)
+		return
+	}
 	chunkIndex, _ := strconv.Atoi(r.Header.Get("X-Chunk-Index"))
 	totalChunks, _ := strconv.Atoi(r.Header.Get("X-Total-Chunks"))
 	if totalChunks <= 0 {
@@ -953,6 +981,13 @@ func handleAPIShorten(w http.ResponseWriter, r *http.Request) {
 	slug = strings.TrimSuffix(slug, "-r")
 
 	destination := payload.Destination
+	if destination == "" {
+		if isLocalhostRequest(r) {
+			if snap := hostCtrl.Snapshot(); snap.PublicURL != "" {
+				destination = snap.PublicURL
+			}
+		}
+	}
 	if destination == "" {
 		scheme := "http"
 		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {

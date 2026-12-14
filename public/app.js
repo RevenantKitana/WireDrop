@@ -77,10 +77,38 @@
 
     let activeShortURL = null;
     let activeShortTxURL = null;
+    let effectiveOrigin = location.origin;
+    let maxFileSizeBytes = 0;
+    let toolDownloadURL = "https://github.com/RevenantKitana/WireDrop/releases";
+
+    function syncEffectiveOrigin(d) {
+        if (!d) return;
+        if (typeof d.max_file_size === "number") {
+            maxFileSizeBytes = d.max_file_size;
+            if (d.tool_url) toolDownloadURL = d.tool_url;
+            const hint = $("dropHintText");
+            const dlBtn = $("btnDownloadTool");
+            if (dlBtn) dlBtn.href = toolDownloadURL;
+            if (hint && maxFileSizeBytes > 0) {
+                hint.innerHTML = `Giới hạn bản Web công khai: tối đa <strong>${fmtSize(maxFileSizeBytes)}</strong>. File lớn hơn vui lòng tải <a href="${toolDownloadURL}" target="_blank" onclick="event.stopPropagation();" style="color:#000;font-weight:bold;">WireDrop App</a>.`;
+            }
+        }
+        if (d.public_url) {
+            if (effectiveOrigin !== d.public_url) {
+                effectiveOrigin = d.public_url;
+                updateCheatCode();
+            }
+        } else if (d.lan_url && (location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
+            if (effectiveOrigin !== d.lan_url) {
+                effectiveOrigin = d.lan_url;
+                updateCheatCode();
+            }
+        }
+    }
 
     function updateCheatCode() {
         if (isHome) return;
-        let urlRx = `${location.origin}/${slug}-r`;
+        let urlRx = `${effectiveOrigin}/${slug}-r`;
         if (activeShortURL) {
             urlRx = activeShortURL;
         }
@@ -102,7 +130,7 @@
 
         const tipEl = $("shortenTooltip");
         if (tipEl) {
-            const isLongUrl = location.origin.includes("trycloudflare.com") || location.origin.length > 28;
+            const isLongUrl = effectiveOrigin.includes("trycloudflare.com") || effectiveOrigin.length > 28;
             if (isSender && isLongUrl && !activeShortURL) {
                 tipEl.style.display = "block";
             } else {
@@ -171,6 +199,7 @@
             if (res.ok) {
                 $("lockoutModal").style.display = "none";
                 res.json().then(d => {
+                    syncEffectiveOrigin(d);
                     setPairStatus(!!d.receiver_paired, !!d.sender_paired);
                     renderPayload(d);
                 });
@@ -195,6 +224,7 @@
             fetch(`/${slug}/events?role=${role}&conn=${cid}&check=1`).then(res => {
                 if (res.ok) {
                     res.json().then(d => {
+                        syncEffectiveOrigin(d);
                         setPairStatus(!!d.receiver_paired, !!d.sender_paired);
                         if (isSender && chunkUploadState && chunkUploadState.waitingRx && d.receiver_paired) {
                             chunkUploadState.waitingRx = false;
@@ -232,6 +262,7 @@
         sse = new EventSource(`/${slug}/events?role=${role}&conn=${cid}${forceParam}`);
         sse.addEventListener("init", e => {
             const d = JSON.parse(e.data);
+            syncEffectiveOrigin(d);
             setPairStatus(!!d.receiver_paired, !!d.sender_paired);
             renderPayload(d);
         });
@@ -346,9 +377,11 @@
             try {
                 const d = JSON.parse(e.data);
                 if (isSender) {
+                    const byStr = d.by === "cli" ? "RX CLI (curl/wget)" : `RX Web (${d.action})`;
+                    const syncEl = $("syncIndicator");
+                    if (syncEl) syncEl.textContent = `[ĐÃ ĐẾN MÁY ĐÍCH ✓]`;
                     const badge = $("deliveryBadge");
                     if (badge) {
-                        const byStr = d.by === "cli" ? "RX CLI (curl/wget)" : `RX Web (${d.action})`;
                         badge.textContent = `✓ ĐÃ ĐẾN MÁY ĐÍCH [${byStr} lúc ${d.time}]`;
                         badge.style.display = "inline-block";
                         badge.className = "delivery-badge success";
@@ -609,6 +642,17 @@
 
     function uploadFile(file) {
         if (!file || !isSender || isHome) return;
+        const limitBanner = $("fileLimitBanner");
+        if (maxFileSizeBytes > 0 && file.size > maxFileSizeBytes) {
+            if (limitBanner) {
+                $("fileLimitMsg").textContent = `File "${file.name}" (${fmtSize(file.size)}) vượt quá giới hạn ${fmtSize(maxFileSizeBytes)} của bản Web. Hãy tải WireDrop App để truyền không giới hạn!`;
+                if ($("btnDownloadTool")) $("btnDownloadTool").href = toolDownloadURL;
+                limitBanner.style.display = "block";
+            }
+            showToast(`[VƯỢT GIỚI HẠN ${fmtSize(maxFileSizeBytes)} • HÃY DÙNG APP]`);
+            return;
+        }
+        if (limitBanner) limitBanner.style.display = "none";
         // Tất cả file (từ 1 batch <16MB đến nhiều batch >16MB) đều đi qua pipeline cắt mảnh đồng bộ
         uploadChunkedFile(file);
     }
@@ -965,7 +1009,7 @@
     const btnCopyTxInvite = $("btnCopyTxInvite");
     if (btnCopyTxInvite) {
         btnCopyTxInvite.onclick = () => {
-            const txUrl = activeShortTxURL || `${location.origin}/${slug}-s`;
+            const txUrl = activeShortTxURL || `${effectiveOrigin}/${slug}-s`;
             copyText(txUrl, "[✓ ĐÃ SAO CHÉP LINK MỜI GỬI (TX)]");
         };
     }
@@ -982,7 +1026,7 @@
                     body: JSON.stringify({ slug: slug })
                 });
                 const data = await res.json();
-                if (data && data.short_s) {
+                if (data && !data.fallback && data.short_s) {
                     activeShortTxURL = data.short_s;
                     if (data.short_r) activeShortURL = data.short_r;
                     copyText(data.short_s, "[✓ ĐÃ TẠO SHORTLINK MỜI GỬI (TX)]");
@@ -990,7 +1034,7 @@
                 } else {
                     btnShortenRx.textContent = "⚡ RÚT GỌN";
                     btnShortenRx.disabled = false;
-                    showToast("[KHÔNG THỂ TẠO SHORTLINK]");
+                    showToast("[CHƯA CÓ TUNNEL INTERNET HOẶC LỖI GATEWAY]");
                 }
             } catch (e) {
                 btnShortenRx.textContent = "⚡ RÚT GỌN";
@@ -1021,7 +1065,7 @@
                     body: JSON.stringify({ slug: slug })
                 });
                 const data = await res.json();
-                if (data && (data.short_r || data.short_s)) {
+                if (data && !data.fallback && (data.short_r || data.short_s)) {
                     if (data.short_r) activeShortURL = data.short_r;
                     if (data.short_s) activeShortTxURL = data.short_s;
                     updateCheatCode();
@@ -1030,7 +1074,7 @@
                 } else {
                     btnShorten.textContent = "⚡ RÚT GỌN";
                     btnShorten.disabled = false;
-                    showToast("[KHÔNG THỂ TẠO SHORTLINK]");
+                    showToast("[CHƯA CÓ TUNNEL INTERNET HOẶC LỖI GATEWAY]");
                 }
             } catch (e) {
                 btnShorten.textContent = "⚡ RÚT GỌN";

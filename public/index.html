@@ -113,7 +113,11 @@ Write-Host 'Hello from WireDrop' -ForegroundColor Green
                         <div id="dropzoneBox" class="file-state-box">
                             <div class="drop-icon">[ ↑ ]</div>
                             <div class="drop-title"><strong>KÉO THẢ 1 FILE VÀO ĐÂY</strong> (HOẶC CLICK ĐỂ CHỌN)</div>
-                            <div class="drop-hint">Kéo thả file hoặc nạp từ CLI: <code>curl -s -F "file=@name" host/:room-s</code></div>
+                            <div id="dropHintText" class="drop-hint">Kéo thả file hoặc nạp từ CLI: <code>curl -s -F "file=@name" host/:room-s</code></div>
+                            <div id="fileLimitBanner" style="display:none; margin-top:10px; border:1px solid #000; background:#f5f5f5; padding:10px 14px; text-align:center;">
+                                <div id="fileLimitMsg" style="font-size:12px; margin-bottom:8px; font-weight:bold;"></div>
+                                <a id="btnDownloadTool" href="https://github.com/RevenantKitana/WireDrop/releases" target="_blank" class="btn-black" style="padding:5px 14px;" onclick="event.stopPropagation();">⬇ TẢI WIREDROP APP (KHÔNG GIỚI HẠN)</a>
+                            </div>
                             <input type="file" id="singleFileInput" style="display:none;" />
                         </div>
 

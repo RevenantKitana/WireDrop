@@ -11,7 +11,7 @@
 
 const ALLOWED_TARGET_REGEX = /^https:\/\/[a-z0-9\-]+\.trycloudflare\.com(\/.*)?$/i;
 const VALID_SLUG_REGEX = /^[a-z0-9\-]{2,16}$/i;
-const DEFAULT_TTL = 1800; // 30 phút
+const DEFAULT_TTL = 3600; // 60 phút
 
 export default {
   async fetch(request, env) {
@@ -38,14 +38,9 @@ export default {
 
     // 3. API XÓA SHORTLINK KHI TẮT FASTHOST (Tùy chọn)
     if (request.method === "DELETE" && path.startsWith("register/")) {
-      const slugToDelete = path.slice("register/".length).toLowerCase();
+      const slugToDelete = path.slice("register/".length).toLowerCase().replace(/-(r|s)$/, "");
       if (env.WIREDROP_KV && slugToDelete) {
-        await Promise.all([
-          env.WIREDROP_KV.delete(slugToDelete),
-          env.WIREDROP_KV.delete(`${slugToDelete}-s`),
-          env.WIREDROP_KV.delete(`${slugToDelete}-r`),
-          env.WIREDROP_KV.delete(`meta:${slugToDelete}`),
-        ]);
+        await env.WIREDROP_KV.delete(slugToDelete);
       }
       return new Response(JSON.stringify({ status: "deleted" }), {
         headers: { "Content-Type": "application/json" },
@@ -82,22 +77,8 @@ async function handleRegister(request, env, workerUrl) {
     });
   }
 
-  const slug = (body.slug || "").trim().toLowerCase();
+  const slug = (body.slug || "").trim().toLowerCase().replace(/-(r|s)$/, "");
   let target = (body.target || "").trim();
-
-  // BẢO VỆ 0: Rate-limit nhẹ theo IP (tối đa 20 lần đăng ký / 10 phút)
-  const clientIP = request.headers.get("CF-Connecting-IP") || "unknown";
-  if (clientIP !== "unknown") {
-    const rlKey = `rl:${clientIP}`;
-    const rlCount = parseInt((await env.WIREDROP_KV.get(rlKey)) || "0", 10);
-    if (rlCount >= 20) {
-      return new Response(
-        JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
-      );
-    }
-    await env.WIREDROP_KV.put(rlKey, String(rlCount + 1), { expirationTtl: 600 });
-  }
 
   // BẢO VỆ 1: Kiểm tra định dạng mã phòng
   if (!slug || !VALID_SLUG_REGEX.test(slug)) {
@@ -158,42 +139,39 @@ async function handleRegister(request, env, workerUrl) {
     );
   }
 
-  // BẢO VỆ 4: Chống cướp slug của tunnel khác đang hoạt động
-  const existingMetaRaw = await env.WIREDROP_KV.get(`meta:${slug}`);
-  if (existingMetaRaw) {
+  // BẢO VỆ 4: Chống cướp slug của tunnel khác đang hoạt động (đọc trực tiếp từ 1 key KV duy nhất)
+  const existingRaw = await env.WIREDROP_KV.get(slug);
+  if (existingRaw) {
+    let existingTarget = "";
     try {
-      const existingMeta = JSON.parse(existingMetaRaw);
-      if (existingMeta.target && existingMeta.target !== target) {
-        try {
-          const aliveCheck = await fetch(`${existingMeta.target}/health`, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(1500),
-          });
-          if (aliveCheck.status === 200) {
-            return new Response(
-              JSON.stringify({ error: "Conflict: Slug is currently held by another active WireDrop tunnel." }),
-              { status: 409, headers: { "Content-Type": "application/json" } }
-            );
-          }
-        } catch (_) {
-          // Tunnel cũ đã offline -> cho phép đăng ký mới
-        }
-      }
+      const parsed = JSON.parse(existingRaw);
+      existingTarget = parsed.target || "";
     } catch (_) {}
+    if (existingTarget && existingTarget !== target) {
+      try {
+        const aliveCheck = await fetch(`${existingTarget}/health`, {
+          method: "HEAD",
+          signal: AbortSignal.timeout(1500),
+        });
+        if (aliveCheck.status === 200) {
+          return new Response(
+            JSON.stringify({ error: "Conflict: Slug is currently held by another active WireDrop tunnel." }),
+            { status: 409, headers: { "Content-Type": "application/json" } }
+          );
+        }
+      } catch (_) {
+        // Tunnel cũ đã offline -> cho phép đăng ký mới
+      }
+    }
   }
 
   const ttl = body.ttl && Number.isInteger(body.ttl) && body.ttl > 60 && body.ttl <= 7200
     ? body.ttl
     : DEFAULT_TTL;
 
-  // Lưu trữ các biến thể phòng vào Cloudflare KV với TTL tự hủy
+  // Lưu ĐÚNG 1 KEY KV duy nhất cho cả phòng (tiết kiệm 5x KV writes cho gói Free)
   const cleanTarget = target;
-  await Promise.all([
-    env.WIREDROP_KV.put(slug, `${cleanTarget}/${slug}-r`, { expirationTtl: ttl }),
-    env.WIREDROP_KV.put(`${slug}-r`, `${cleanTarget}/${slug}-r`, { expirationTtl: ttl }),
-    env.WIREDROP_KV.put(`${slug}-s`, `${cleanTarget}/${slug}-s`, { expirationTtl: ttl }),
-    env.WIREDROP_KV.put(`meta:${slug}`, JSON.stringify({ target: cleanTarget }), { expirationTtl: ttl }),
-  ]);
+  await env.WIREDROP_KV.put(slug, JSON.stringify({ target: cleanTarget }), { expirationTtl: ttl });
 
   const host = workerUrl.host;
   return new Response(
@@ -220,10 +198,28 @@ async function handleRedirect(request, env, path) {
     return new Response("Cloudflare KV not configured", { status: 500 });
   }
 
-  const targetUrl = await env.WIREDROP_KV.get(path.toLowerCase());
-  if (targetUrl) {
-    // Chuyển hướng 302 Found tức thì (< 10ms trên Cloudflare Edge)
-    return Response.redirect(targetUrl, 302);
+  const cleanPath = path.toLowerCase();
+  const suffix = cleanPath.endsWith("-s") ? "-s" : "-r";
+  const baseSlug = cleanPath.replace(/-(r|s)$/, "");
+
+  const raw = await env.WIREDROP_KV.get(baseSlug);
+  if (raw) {
+    let targetUrl = "";
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.target) {
+        targetUrl = `${parsed.target}/${baseSlug}${suffix}`;
+      }
+    } catch (_) {
+      // Tương thích ngược nếu KV còn lưu dạng plain URL cũ
+      if (raw.startsWith("https://")) {
+        targetUrl = raw;
+      }
+    }
+    if (targetUrl) {
+      // Chuyển hướng 302 Found tức thì (< 10ms trên Cloudflare Edge)
+      return Response.redirect(targetUrl, 302);
+    }
   }
 
   // Không tìm thấy hoặc đã hết hạn

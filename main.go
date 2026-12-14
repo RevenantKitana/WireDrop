@@ -151,6 +151,14 @@ func roomDispatcher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Nếu server đang bật chế độ Gateway (ví dụ Render) và slug khớp shortlink đã đăng ký -> 302 Redirect ngay
+	if isGatewayEnabled() && r.Method == http.MethodGet {
+		if targetURL, ok := integratedGW.LookupRedirect(room); ok {
+			http.Redirect(w, r, targetURL, http.StatusFound)
+			return
+		}
+	}
+
 	if strings.HasSuffix(room, "-s") {
 		handleSender(w, r)
 		return
@@ -182,6 +190,9 @@ func createHandler() http.Handler {
 	// 2. Health & API
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("POST /api/shorten", handleAPIShorten)
+	mux.HandleFunc("POST /register", handleGatewayRegister)
+	mux.HandleFunc("POST /api/register", handleGatewayRegister)
+	mux.HandleFunc("DELETE /register/{slug}", handleGatewayDelete)
 	mux.HandleFunc("POST /{room}/ack", handleRoomAck)
 
 	// 2b. Host Control Panel UI & APIs (Chặn tuyệt đối ngoài localhost)
@@ -224,6 +235,9 @@ func createHandler() http.Handler {
 // runServer khởi tạo HTTP Server và in banner nếu cần
 func runServer(port string, printBanner bool) (*http.Server, error) {
 	globalRooms.StartTTLWorker(5*time.Minute, 2*time.Hour)
+	if isGatewayEnabled() {
+		integratedGW.StartCleanupWorker(5 * time.Minute)
+	}
 
 	if port == "" {
 		port = "8080"

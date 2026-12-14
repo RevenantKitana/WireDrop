@@ -431,7 +431,7 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 			}
 		}
 
-		randSlug := randomSlug(4)
+		randSlug := randomSlug(5)
 		var shortR, shortS, shortSlug string
 		if isQuick && useShortlink && cfg.ShortlinkGateway != "" && !strings.EqualFold(cfg.ShortlinkGateway, "none") {
 			hc.AppendLog("Đang đăng ký shortlink trên " + cfg.ShortlinkGateway + "...")
@@ -460,7 +460,7 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 		var refreshTicker *time.Ticker
 		var refreshC <-chan time.Time
 		if shortSlug != "" {
-			refreshTicker = time.NewTicker(15 * time.Minute)
+			refreshTicker = time.NewTicker(45 * time.Minute)
 			refreshC = refreshTicker.C
 			defer refreshTicker.Stop()
 		}

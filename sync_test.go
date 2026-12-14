@@ -1538,6 +1538,90 @@ func TestHealthWireDropFingerprint(t *testing.T) {
 	}
 }
 
+type testRTFunc func(*http.Request) (*http.Response, error)
+
+func (f testRTFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestRenderFileLimitAndIntegratedGateway(t *testing.T) {
+	t.Setenv("RENDER", "true")
+	defer func() {
+		integratedGW.Lock()
+		integratedGW.routes = make(map[string]gwRouteEntry)
+		integratedGW.rateLimits = make(map[string]gwRateBucket)
+		integratedGW.httpClient = &http.Client{Timeout: 2500 * time.Millisecond}
+		integratedGW.Unlock()
+	}()
+
+	// Mock transport cho integratedGW khi probe *.trycloudflare.com
+	integratedGW.httpClient = &http.Client{
+		Transport: testRTFunc(func(req *http.Request) (*http.Response, error) {
+			h := make(http.Header)
+			h.Set("X-WireDrop-Service", "wiredrop")
+			nonce := req.URL.Query().Get("probe")
+			body, _ := json.Marshal(map[string]string{
+				"status":  "ok",
+				"service": "wiredrop",
+				"nonce":   nonce,
+			})
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     h,
+				Body:       io.NopCloser(strings.NewReader(string(body))),
+			}, nil
+		}),
+	}
+
+	ts := httptest.NewServer(createHandler())
+	defer ts.Close()
+
+	// 1. Trên Render, file > 8MB bị chặn với 413 Request Entity Too Large
+	reqBig, _ := http.NewRequest(http.MethodPost, ts.URL+"/renderlimit-s/chunk", strings.NewReader("x"))
+	reqBig.Header.Set("X-Session-ID", "sessbig")
+	reqBig.Header.Set("X-File-Name", "big.iso")
+	reqBig.Header.Set("X-File-Size", "9437184") // 9MB > 8MB
+	reqBig.Header.Set("X-Chunk-Index", "0")
+	reqBig.Header.Set("X-Total-Chunks", "1")
+	resBig, err := http.DefaultClient.Do(reqBig)
+	if err != nil {
+		t.Fatalf("Lỗi gọi chunk >8MB: %v", err)
+	}
+	resBig.Body.Close()
+	if resBig.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("Kỳ vọng 413 cho file 9MB trên Render, nhận %d", resBig.StatusCode)
+	}
+
+	// 2. Đăng ký shortlink trực tiếp vào cùng backend Render (/register)
+	regResp, err := http.Post(ts.URL+"/register", "application/json", strings.NewReader(`{"slug":"rd99","target":"https://demo-render.trycloudflare.com"}`))
+	if err != nil || regResp.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi đăng ký trên integrated gateway: err=%v, status=%v", err, regResp.StatusCode)
+	}
+	regResp.Body.Close()
+
+	// 3. Truy cập GET /rd99-r trên chính server này phải trả 302 Redirect sang tunnel
+	noFollow := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	redirResp, _ := noFollow.Get(ts.URL + "/rd99-r")
+	redirResp.Body.Close()
+	if redirResp.StatusCode != http.StatusFound || redirResp.Header.Get("Location") != "https://demo-render.trycloudflare.com/rd99-r" {
+		t.Errorf("Kỳ vọng 302 Redirect sang tunnel, nhận status=%d, loc=%q", redirResp.StatusCode, redirResp.Header.Get("Location"))
+	}
+
+	// 4. Phòng bình thường chưa đăng ký shortlink vẫn hoạt động bình thường trên Render
+	normalResp, err := http.Post(ts.URL+"/normalroom-s", "text/plain", strings.NewReader("hello render"))
+	if err != nil || normalResp.StatusCode != http.StatusOK {
+		t.Errorf("Phòng bình thường bị ảnh hưởng bởi gateway: err=%v", err)
+	}
+	if normalResp != nil {
+		normalResp.Body.Close()
+	}
+}
+
+
 
 
 
