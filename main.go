@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const Version = "v0.8.3"
+const Version = "v0.9.0"
 const defaultSlugChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 func randomSlug(n int) string {
@@ -184,6 +184,21 @@ func createHandler() http.Handler {
 	mux.HandleFunc("POST /api/shorten", handleAPIShorten)
 	mux.HandleFunc("POST /{room}/ack", handleRoomAck)
 
+	// 2b. Host Control Panel UI & APIs (Chặn tuyệt đối ngoài localhost)
+	mux.HandleFunc("GET /host", requireLocalhost(serveHostHTML))
+	mux.HandleFunc("GET /host.js", requireLocalhost(serveHostJS))
+	mux.HandleFunc("GET /api/host/status", requireLocalhost(handleHostStatus))
+	mux.HandleFunc("GET /api/host/events", requireLocalhost(handleHostEvents))
+	mux.HandleFunc("POST /api/host/config", requireLocalhost(handleHostConfig))
+	mux.HandleFunc("POST /api/host/tunnel/start", requireLocalhost(handleHostTunnelStart))
+	mux.HandleFunc("POST /api/host/tunnel/stop", requireLocalhost(handleHostTunnelStop))
+	mux.HandleFunc("GET /api/host/rooms", requireLocalhost(handleHostRooms))
+	mux.HandleFunc("DELETE /api/host/rooms/{room}", requireLocalhost(handleHostRoomDelete))
+	mux.HandleFunc("POST /api/host/install", requireLocalhost(handleHostInstall))
+	mux.HandleFunc("POST /api/host/uninstall", requireLocalhost(handleHostUninstall))
+	mux.HandleFunc("POST /api/host/cloudflared", requireLocalhost(handleHostCloudflared))
+	mux.HandleFunc("POST /api/host/shutdown", requireLocalhost(handleHostShutdown))
+
 	// 3. Quản lý trạng thái và SSE
 	mux.HandleFunc("GET /{room}/events", handleRoomEvents)
 	mux.HandleFunc("POST /{room}/reset-receiver", handleResetReceiver)
@@ -245,6 +260,9 @@ func main() {
 	if len(args) > 0 {
 		first := strings.ToLower(args[0])
 		switch first {
+		case "ui", "--ui":
+			runHostUI()
+			return
 		case "host", "--host":
 			runPortableHost()
 			return
@@ -271,9 +289,9 @@ func main() {
 		}
 	}
 
-	// Khi nhấp đúp chuột hoặc chạy không truyền tham số: Mở Interactive Launcher (FastHost / Local)
+	// Khi nhấp đúp chuột hoặc chạy không truyền tham số: Mở Host Control Panel App UI
 	if len(args) == 0 {
-		runPortableHost()
+		runHostUI()
 		return
 	}
 
@@ -300,16 +318,12 @@ func runDedicatedServer(args []string) {
 	}
 }
 
-// runInstallCommand cài đặt wiredrop vào thư mục User PATH toàn cục
-func runInstallCommand() {
-	exePath, err := os.Executable()
-	if err != nil {
-		log.Fatalf("[X] Không thể xác định đường dẫn file thực thi: %v", err)
-	}
-	exePath, _ = filepath.EvalSymlinks(exePath)
-
-	var targetDir, targetExe string
-	isWindows := os.Getenv("OS") == "Windows_NT" || strings.Contains(strings.ToLower(os.Getenv("OS")), "windows") || filepath.Ext(exePath) == ".exe"
+// resolveGlobalTargetPath xác định đường dẫn cài đặt PATH toàn cục theo hệ điều hành
+func resolveGlobalTargetPath() (targetDir string, targetExe string, isWindows bool) {
+	exePath, _ := os.Executable()
+	isWindows = os.Getenv("OS") == "Windows_NT" ||
+		strings.Contains(strings.ToLower(os.Getenv("OS")), "windows") ||
+		filepath.Ext(exePath) == ".exe"
 
 	if isWindows {
 		localApp := os.Getenv("LOCALAPPDATA")
@@ -318,13 +332,43 @@ func runInstallCommand() {
 		}
 		targetDir = filepath.Join(localApp, "Microsoft", "WindowsApps")
 		targetExe = filepath.Join(targetDir, "wiredrop.exe")
-	} else {
-		targetDir = "/usr/local/bin"
-		targetExe = filepath.Join(targetDir, "wiredrop")
-		// Nếu không có quyền ghi /usr/local/bin (không có sudo), fallback vào ~/.local/bin
+		return targetDir, targetExe, true
+	}
+
+	targetDir = "/usr/local/bin"
+	targetExe = filepath.Join(targetDir, "wiredrop")
+	return targetDir, targetExe, false
+}
+
+// checkGlobalInstalled kiểm tra xem wiredrop đã được cài vào PATH toàn cục chưa
+func checkGlobalInstalled() (bool, string) {
+	_, targetExe, isWindows := resolveGlobalTargetPath()
+	if _, err := os.Stat(targetExe); err == nil {
+		return true, targetExe
+	}
+	if !isWindows {
+		if home := os.Getenv("HOME"); home != "" {
+			userExe := filepath.Join(home, ".local", "bin", "wiredrop")
+			if _, err := os.Stat(userExe); err == nil {
+				return true, userExe
+			}
+		}
+	}
+	return false, targetExe
+}
+
+// installBinaryToPath sao chép file thực thi hiện tại vào PATH toàn cục
+func installBinaryToPath() (string, error) {
+	exePath, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("không thể xác định đường dẫn file thực thi: %w", err)
+	}
+	exePath, _ = filepath.EvalSymlinks(exePath)
+
+	targetDir, targetExe, isWindows := resolveGlobalTargetPath()
+	if !isWindows {
 		if err := os.MkdirAll(targetDir, 0755); err != nil || os.WriteFile(filepath.Join(targetDir, ".wd_perm_test"), []byte("1"), 0755) != nil {
-			home := os.Getenv("HOME")
-			if home != "" {
+			if home := os.Getenv("HOME"); home != "" {
 				targetDir = filepath.Join(home, ".local", "bin")
 				targetExe = filepath.Join(targetDir, "wiredrop")
 			}
@@ -337,11 +381,40 @@ func runInstallCommand() {
 
 	srcData, err := os.ReadFile(exePath)
 	if err != nil {
-		log.Fatalf("[X] Không thể đọc file nguồn (%s): %v", exePath, err)
+		return "", fmt.Errorf("không thể đọc file nguồn (%s): %w", exePath, err)
 	}
 
 	if err := os.WriteFile(targetExe, srcData, 0755); err != nil {
-		log.Fatalf("[X] Lỗi cài đặt vào %s: %v\n(Gợi ý: Kiểm tra xem có tiến trình wiredrop nào đang chạy chiếm file không)", targetExe, err)
+		return "", fmt.Errorf("lỗi cài đặt vào %s: %w", targetExe, err)
+	}
+	return targetExe, nil
+}
+
+// uninstallBinaryFromPath gỡ bỏ wiredrop khỏi PATH toàn cục
+func uninstallBinaryFromPath() (string, error) {
+	_, targetExe, isWindows := resolveGlobalTargetPath()
+	if !isWindows {
+		if _, err := os.Stat(targetExe); os.IsNotExist(err) {
+			if home := os.Getenv("HOME"); home != "" {
+				userExe := filepath.Join(home, ".local", "bin", "wiredrop")
+				if _, err2 := os.Stat(userExe); err2 == nil {
+					targetExe = userExe
+				}
+			}
+		}
+	}
+
+	if err := os.Remove(targetExe); err != nil {
+		return targetExe, err
+	}
+	return targetExe, nil
+}
+
+// runInstallCommand cài đặt wiredrop vào thư mục User PATH toàn cục
+func runInstallCommand() {
+	targetExe, err := installBinaryToPath()
+	if err != nil {
+		log.Fatalf("[X] %v\n(Gợi ý: Kiểm tra xem có tiến trình wiredrop nào đang chạy chiếm file không)", err)
 	}
 
 	fmt.Println("================================================================")
@@ -357,29 +430,8 @@ func runInstallCommand() {
 
 // runUninstallCommand gỡ bỏ wiredrop khỏi thư mục toàn cục
 func runUninstallCommand() {
-	var targetExe string
-	isWindows := os.Getenv("OS") == "Windows_NT" || strings.Contains(strings.ToLower(os.Getenv("OS")), "windows")
-
-	if isWindows {
-		localApp := os.Getenv("LOCALAPPDATA")
-		if localApp == "" {
-			localApp = filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local")
-		}
-		targetExe = filepath.Join(localApp, "Microsoft", "WindowsApps", "wiredrop.exe")
-	} else {
-		targetExe = "/usr/local/bin/wiredrop"
-		if _, err := os.Stat(targetExe); os.IsNotExist(err) {
-			home := os.Getenv("HOME")
-			if home != "" {
-				userExe := filepath.Join(home, ".local", "bin", "wiredrop")
-				if _, err2 := os.Stat(userExe); err2 == nil {
-					targetExe = userExe
-				}
-			}
-		}
-	}
-
-	if err := os.Remove(targetExe); err != nil {
+	targetExe, err := uninstallBinaryFromPath()
+	if err != nil {
 		if os.IsNotExist(err) {
 			fmt.Printf("[i] Không tìm thấy bản cài đặt tại: %s\n", targetExe)
 			return

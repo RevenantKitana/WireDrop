@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=0.8.3">
+    <link rel="stylesheet" href="/style.css?v=0.9.0">
 </head>
 <body>
     <div class="wrap">
@@ -289,11 +289,14 @@ Write-Host 'Hello from WireDrop' -ForegroundColor Green
         <div class="modal-box">
             <h3 id="lockoutTitle">ĐẦU DÂY ĐANG BẬN (409)</h3>
             <p id="lockoutMsg">Đã có 1 kết nối khác đang cắm vào đầu dây này.</p>
-            <button id="btnRetryConn" class="btn-black">THỬ LẠI</button>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:12px;">
+                <button id="btnRetryConn" class="btn-black">THỬ LẠI</button>
+                <button id="btnForceConn" class="btn-white" title="Ngắt kết nối cũ và chiếm quyền cắm dây vào cửa sổ này">⚡ CHIẾM QUYỀN</button>
+            </div>
         </div>
     </div>
 
     <div id="toast">[ ĐÃ SAO CHÉP ]</div>
-    <script src="/app.js?v=0.8.3"></script>
+    <script src="/app.js?v=0.9.3"></script>
 </body>
 </html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WireDrop</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css?v=0.9.3">
+</head>
+<body>
+    <div class="wrap host-app-wrap">
+        <header class="app-header">
+            <div class="header-left">
+                <span class="logo" style="text-decoration:none; cursor:default;">WIREDROP</span>
+                <span id="hostModeBadge" class="wire-badge">NỘI BỘ</span>
+            </div>
+            <div class="header-right">
+                <button id="btnSimpleInternet" class="btn-black" type="button" style="padding:4px 12px;">🌐 BẬT INTERNET</button>
+                <button id="btnShutdownApp" class="btn-white" type="button" style="padding:4px 12px;" title="Tắt hoàn toàn ứng dụng">⏻ TẮT APP</button>
+            </div>
+        </header>
+
+        <!-- THANH TAB ĐIỀU HƯỚNG -->
+        <nav class="host-tabs">
+            <button class="host-tab active" data-tab="tabHome" type="button">📤 GỬI / NHẬN</button>
+            <button class="host-tab" data-tab="tabRooms" type="button">📋 PHÒNG (<span id="roomsCountTab">0</span>)</button>
+            <button class="host-tab" data-tab="tabNetwork" type="button">🌐 MẠNG & CÀI ĐẶT</button>
+            <button class="host-tab" data-tab="tabSystem" type="button">🖥 HỆ THỐNG & LOG</button>
+        </nav>
+
+        <!-- ==================== TAB 1: ALL-IN-ONE WORKSPACE ==================== -->
+        <main id="tabHome" class="host-tab-pane host-aio-pane">
+            <!-- Thanh chọn phòng & copy link gọn 1 dòng -->
+            <div class="aio-toolbar">
+                <div class="aio-room-group">
+                    <span>Phòng: <strong>/</strong></span>
+                    <input id="simpleRoomInput" class="aio-room-input" value="88" placeholder="mã" autocomplete="off" />
+                    <button id="btnSimpleSend" class="btn-black" type="button" style="padding:5px 12px;">📤 GỬI</button>
+                    <button id="btnSimpleRecv" class="btn-white" type="button" style="padding:5px 12px;">📥 NHẬN</button>
+                </div>
+                <div id="simpleShareBox" class="aio-share-group" style="display:none;">
+                    <code id="simpleShareUrl" class="aio-share-url">-</code>
+                    <button class="btn-black copy-btn" data-target="simpleShareUrl" type="button" style="padding:4px 10px;">SAO CHÉP</button>
+                </div>
+            </div>
+
+            <div id="simpleErrorBox" class="host-error" style="display:none;"></div>
+
+            <!-- Khung Gửi / Nhận nhúng trực tiếp All-in-One -->
+            <iframe id="aioFrame" class="aio-frame" src="/88-s" title="WireDrop Workspace"></iframe>
+        </main>
+
+        <!-- ==================== TAB 2: PHÒNG ĐANG MỞ ==================== -->
+        <main id="tabRooms" class="host-tab-pane host-grid" style="display:none;">
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>PHÒNG ĐANG HOẠT ĐỘNG (<span id="roomsCount">0</span>)</strong>
+                    <div class="host-btn-group">
+                        <button id="btnRefreshRooms" class="btn-tiny" type="button">↻ LÀM MỚI</button>
+                    </div>
+                </div>
+                <div class="host-table-wrap">
+                    <table class="host-table">
+                        <thead>
+                            <tr>
+                                <th>PHÒNG</th>
+                                <th>NỘI DUNG</th>
+                                <th>KẾT NỐI</th>
+                                <th>IDLE</th>
+                                <th>THAO TÁC</th>
+                            </tr>
+                        </thead>
+                        <tbody id="roomsTableBody">
+                            <tr><td colspan="5" class="host-muted" style="text-align:center;">Chưa có phòng nào đang hoạt động.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+
+        <!-- ==================== TAB 3: MẠNG & CÀI ĐẶT ==================== -->
+        <main id="tabNetwork" class="host-tab-pane host-grid" style="display:none;">
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>ĐIỀU KHIỂN TUNNEL & SHORTLINK</strong>
+                    <span id="tunnelStateText" class="host-muted">Đang chạy nội bộ</span>
+                </div>
+                <div class="host-tunnel-controls">
+                    <div class="host-radio-group">
+                        <label class="host-radio"><input type="radio" name="tunnelMode" value="local" checked> Local Only (Nội bộ)</label>
+                        <label class="host-radio"><input type="radio" name="tunnelMode" value="quick"> Quick Tunnel (*.trycloudflare.com)</label>
+                        <label class="host-radio"><input type="radio" name="tunnelMode" value="custom"> Custom Domain (Token)</label>
+                    </div>
+                    <div class="host-action-row">
+                        <label class="host-check"><input type="checkbox" id="chkShortlink" checked> Rút gọn qua Shortlink (s.wd.io.vn)</label>
+                        <div class="host-btn-group">
+                            <button id="btnStartTunnel" class="btn-black" type="button">▶ KHỞI CHẠY</button>
+                            <button id="btnStopTunnel" class="btn-white" type="button" disabled>■ DỪNG TUNNEL</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="tunnelErrorBox" class="host-error" style="display:none;"></div>
+                <div class="host-url-list">
+                    <div class="host-url-row">
+                        <span class="host-url-lbl">LOCAL URL:</span>
+                        <code id="valLocalUrl" class="host-url-val">http://127.0.0.1:8080</code>
+                        <button class="btn-tiny copy-btn" data-target="valLocalUrl" type="button">COPY</button>
+                    </div>
+                    <div class="host-url-row" id="rowPublicUrl" style="display:none;">
+                        <span class="host-url-lbl">TUNNEL URL:</span>
+                        <code id="valPublicUrl" class="host-url-val">-</code>
+                        <button class="btn-tiny copy-btn" data-target="valPublicUrl" type="button">COPY</button>
+                    </div>
+                    <div class="host-url-row" id="rowShortR" style="display:none;">
+                        <span class="host-url-lbl">SHORTLINK RX:</span>
+                        <code id="valShortR" class="host-url-val">-</code>
+                        <button class="btn-tiny copy-btn" data-target="valShortR" type="button">COPY</button>
+                    </div>
+                    <div class="host-url-row" id="rowShortS" style="display:none;">
+                        <span class="host-url-lbl">SHORTLINK TX:</span>
+                        <code id="valShortS" class="host-url-val">-</code>
+                        <button class="btn-tiny copy-btn" data-target="valShortS" type="button">COPY</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>CẤU HÌNH SERVER (.ENV)</strong>
+                </div>
+                <form id="configForm" class="host-form">
+                    <div class="host-form-row">
+                        <div class="host-field">
+                            <label for="cfgPort">PORT (Mở lại app nếu đổi)</label>
+                            <input id="cfgPort" type="text" value="8080" />
+                        </div>
+                        <div class="host-field">
+                            <label for="cfgTTL">ROOM TTL (Phút)</label>
+                            <input id="cfgTTL" type="number" min="1" value="120" />
+                        </div>
+                    </div>
+                    <div class="host-form-row">
+                        <div class="host-field">
+                            <label for="cfgProto">TUNNEL PROTOCOL</label>
+                            <select id="cfgProto">
+                                <option value="http2">http2 (Khuyên dùng tại VN)</option>
+                                <option value="quic">quic (UDP)</option>
+                            </select>
+                        </div>
+                        <div class="host-field">
+                            <label for="cfgGateway">SHORTLINK GATEWAY</label>
+                            <input id="cfgGateway" type="text" placeholder="https://s.wd.io.vn hoặc none" />
+                        </div>
+                    </div>
+                    <div class="host-field">
+                        <label for="cfgDomain">CUSTOM DOMAIN (Nếu dùng Named Tunnel)</label>
+                        <input id="cfgDomain" type="text" placeholder="wire.yourdomain.com" />
+                    </div>
+                    <div class="host-field">
+                        <label for="cfgToken">CLOUDFLARE TUNNEL TOKEN</label>
+                        <div class="host-secret-row">
+                            <input id="cfgToken" type="password" placeholder="eyJh..." autocomplete="off" />
+                            <button id="btnToggleToken" class="btn-white" type="button" style="padding:5px 10px;">HIỆN</button>
+                        </div>
+                    </div>
+                    <div class="host-form-actions">
+                        <button id="btnSaveConfig" class="btn-black" type="submit">LƯU CẤU HÌNH .ENV</button>
+                        <span id="cfgNotice" class="host-muted"></span>
+                    </div>
+                </form>
+            </section>
+        </main>
+
+        <!-- ==================== TAB 4: HỆ THỐNG & LOG ==================== -->
+        <main id="tabSystem" class="host-tab-pane host-grid" style="display:none;">
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>TIỆN ÍCH HỆ THỐNG</strong>
+                </div>
+                <div class="host-sys-list">
+                    <div class="host-sys-item">
+                        <div>
+                            <div><strong>Lệnh toàn cục (Global PATH)</strong></div>
+                            <div id="valPathStatus" class="host-muted">Đang kiểm tra...</div>
+                        </div>
+                        <div class="host-btn-group">
+                            <button id="btnInstallPath" class="btn-black" type="button">CÀI PATH</button>
+                            <button id="btnUninstallPath" class="btn-white" type="button">GỠ PATH</button>
+                        </div>
+                    </div>
+                    <div class="host-sys-item">
+                        <div>
+                            <div><strong>Cloudflared Portable</strong></div>
+                            <div id="valCfStatus" class="host-muted">Đang kiểm tra...</div>
+                        </div>
+                        <div>
+                            <button id="btnCheckCf" class="btn-white" type="button">KIỂM TRA / TẢI</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>NHẬT KÝ HỆ THỐNG (LIVE LOG)</strong>
+                    <button id="btnClearLog" class="btn-tiny" type="button">XÓA</button>
+                </div>
+                <pre id="hostLogBox" class="host-log-box" style="height:260px;"></pre>
+            </section>
+        </main>
+    </div>
+
+    <div id="toast" class="toast" style="display:none;"></div>
+    <script src="/host.js?v=0.9.3"></script>
+</body>
+</html>

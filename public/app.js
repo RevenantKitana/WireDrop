@@ -150,8 +150,10 @@
     }
 
     function showLockout(msg) {
+        if (sse) { sse.close(); sse = null; }
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
         $("lockoutTitle").textContent = (isSender ? "TX" : "RX") + " ĐANG BẬN (409)";
-        $("lockoutMsg").textContent = msg || "Đầu dây này đã có 1 kết nối khác cắm vào. Bấm [THỬ KẾT NỐI LẠI] để chuyển quyền cắm dây!";
+        $("lockoutMsg").textContent = msg || "Đầu dây này đã có 1 kết nối khác cắm vào. Đóng cửa sổ kia rồi bấm [THỬ LẠI], hoặc bấm [CHIẾM QUYỀN].";
         $("lockoutModal").style.display = "flex";
     }
 
@@ -162,7 +164,7 @@
         const cid = getConnId();
         const forceParam = force ? "&force=1" : "";
         fetch(`/${slug}/events?role=${role}&conn=${cid}&check=1${forceParam}`).then(res => {
-            if (res.status === 409) return res.json().then(d => showLockout(d.message));
+            if (res.status === 409) return res.json().then(d => { showLockout(d.message); showToast("[ĐẦU DÂY VẪN ĐANG BẬN]"); });
             if (res.ok) {
                 $("lockoutModal").style.display = "none";
                 res.json().then(d => {
@@ -1202,7 +1204,8 @@
         $("recvFileReadyCard").style.display = "flex";
         showToast("[ĐÃ HỦY TẢI VỀ]");
     };
-    $("btnRetryConn").onclick = () => connectSSE(true);
+    $("btnRetryConn").onclick = () => connectSSE(false);
+    if ($("btnForceConn")) $("btnForceConn").onclick = () => connectSSE(true);
     $("btnUnpair").onclick = () => {
         if (confirm("Mở khóa RX?")) fetch(`/${slug}/reset-receiver`, { method: "POST" }).then(() => showToast("[ĐÃ MỞ KHÓA RX]"));
     };

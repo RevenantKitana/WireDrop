@@ -613,3 +613,348 @@ main, #homeView, #senderView, #receiverView {
     .launcher-row { flex-wrap: wrap; }
     .launcher-row input { width: 100%; }
 }
+
+
+/* ==========================================================================
+   HOST CONTROL PANEL UI (v0.9.0) - RETRO MONOCHROME
+   ========================================================================== */
+.host-lock-tag {
+    font-size: 11px;
+    border: 1px solid #000;
+    padding: 3px 8px;
+    background: #f5f5f5;
+}
+.host-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.host-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+@media (max-width: 900px) {
+    .host-two-col { grid-template-columns: 1fr; }
+}
+.host-card {
+    border: 2px solid #000;
+    padding: 14px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.host-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #000;
+    padding-bottom: 6px;
+}
+.host-muted {
+    color: #555;
+    font-size: 12px;
+}
+.host-tunnel-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.host-radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.host-radio, .host-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 12px;
+}
+.host-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.host-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.host-error {
+    border: 1px solid #000;
+    background: #000;
+    color: #fff;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+.host-url-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #f8f8f8;
+    border: 1px solid #000;
+    padding: 8px 10px;
+}
+.host-url-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.host-url-lbl {
+    font-weight: bold;
+    font-size: 11px;
+    min-width: 110px;
+}
+.host-url-val {
+    flex: 1;
+    word-break: break-all;
+    font-size: 12px;
+}
+.host-quick-launch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.host-quick-launch input {
+    flex: 1;
+    border: 1px solid #000;
+    padding: 6px 10px;
+    font: inherit;
+    font-size: 12px;
+}
+.host-table-wrap {
+    overflow-x: auto;
+}
+.host-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+.host-table th, .host-table td {
+    border: 1px solid #000;
+    padding: 6px 8px;
+    text-align: left;
+}
+.host-table th {
+    background: #f0f0f0;
+    font-size: 11px;
+}
+.host-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.host-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.host-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.host-field label {
+    font-size: 11px;
+    font-weight: bold;
+}
+.host-field input, .host-field select {
+    border: 1px solid #000;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 12px;
+    background: #fff;
+}
+.host-secret-row {
+    display: flex;
+    gap: 6px;
+}
+.host-secret-row input {
+    flex: 1;
+}
+.host-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.host-sys-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.host-sys-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid #000;
+    padding: 8px 10px;
+    background: #fafafa;
+}
+.host-log-box {
+    border: 1px solid #000;
+    background: #111;
+    color: #f0f0f0;
+    padding: 10px;
+    height: 190px;
+    overflow-y: auto;
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* SIMPLE VIEW (NON-TECH DEFAULT) */
+.host-simple-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+}
+.simple-hero-card {
+    padding: 18px;
+    gap: 12px;
+}
+.simple-title {
+    font-size: 15px;
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+.simple-row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.simple-big-btn {
+    padding: 10px 18px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.simple-share-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #000;
+    background: #f5f5f5;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+}
+.simple-action-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+.simple-role-btn {
+    padding: 14px 16px;
+    font-size: 13px;
+    font-weight: bold;
+    text-align: center;
+}
+.simple-rooms-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.simple-room-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid #000;
+    padding: 8px 10px;
+    background: #fafafa;
+}
+
+/* 4-TAB NAVIGATION BAR */
+.host-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: 2px solid #000;
+    padding-bottom: 10px;
+}
+.host-tab {
+    background: #fff;
+    color: #000;
+    border: 1px solid #000;
+    padding: 7px 14px;
+    font-weight: bold;
+    font-size: 12px;
+    cursor: pointer;
+}
+.host-tab:hover {
+    background: #eee;
+}
+.host-tab.active {
+    background: #000;
+    color: #fff;
+}
+
+/* ALL-IN-ONE WORKSPACE IFRAME */
+.host-app-wrap {
+    height: 100vh;
+    padding: 12px 0;
+    gap: 10px;
+}
+.host-aio-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 8px;
+    min-height: 0;
+}
+.aio-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    border: 2px solid #000;
+    padding: 8px 12px;
+    background: #fafafa;
+}
+.aio-room-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.aio-room-input {
+    width: 110px;
+    border: 1px solid #000;
+    padding: 5px 8px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    background: #fff;
+}
+.aio-share-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.aio-share-url {
+    background: #fff;
+    border: 1px solid #000;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: bold;
+}
+.aio-frame {
+    flex: 1;
+    width: 100%;
+    min-height: 460px;
+    border: 2px solid #000;
+    background: #fff;
+}

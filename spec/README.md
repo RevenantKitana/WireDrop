@@ -30,6 +30,7 @@ Mọi tài liệu được đặt tên theo quy chuẩn sắp xếp tự nhiên 
 | **06** | [06-manual-acceptance-test-checklist.md](06-manual-acceptance-test-checklist.md) | `v0.8.1` | 📋 **CHECKLIST** | Bảng checklist kiểm thử thực tế và nghiệm thu toàn diện (17 handtest cases) phủ kín 6 phân hệ cốt lõi của WireDrop. |
 | **07** | [07-realworld-vm-hardening-and-delivery-ack.md](07-realworld-vm-hardening-and-delivery-ack.md) | `v0.8.2` | 🚀 **IMPLEMENTED** | Tối ưu thực chiến máy ảo VMware/Alpine: Nhận diện Windows CLI toàn cục (`wiredrop install`), Phản hồi nhận tin TX (Delivered ACK), Ngăn xếp 3 gói text gần nhất (0 byte server) & Cú pháp `wget -qO-` cho Alpine Linux. |
 | **08** | [08-reverse-flow-uplink-and-guest-tx-shortlink.md](08-reverse-flow-uplink-and-guest-tx-shortlink.md) | `v0.8.3` | 🚀 **IMPLEMENTED** | Hỗ trợ luồng nghịch (Guest TX $\rightarrow$ Host RX): Cheatsheet Uplink trong `wiredrop <room> -r [-s]` cho máy khách/máy ảo, nút sao chép link mời gửi TX & shortlink trên Web RX. |
+| **09** | [09-host-control-panel-app-ui.md](09-host-control-panel-app-ui.md) | `v0.9.0` | 🚀 **IMPLEMENTED** | Host Control Panel & App Window UI (100% Go Stdlib): Mở `/host` dạng App Window, bảo vệ Localhost-Only (`403` qua Tunnel), điều khiển Tunnel/Shortlink, quản lý phòng, `.env`, PATH, `cloudflared` và live log SSE. |
 
 ---
 

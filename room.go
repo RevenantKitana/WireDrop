@@ -280,14 +280,87 @@ type RoomState struct {
 	ChunkSess *ChunkSession
 }
 
+// RoomSummary biểu diễn ảnh chụp trạng thái phòng cho Host Control Panel
+type RoomSummary struct {
+	Slug           string `json:"slug"`
+	PayloadType    string `json:"payload_type"`
+	FileName       string `json:"file_name,omitempty"`
+	FileSize       int64  `json:"file_size,omitempty"`
+	TextLength     int    `json:"text_length,omitempty"`
+	SenderActive   bool   `json:"sender_active"`
+	ReceiverActive bool   `json:"receiver_active"`
+	IdleSeconds    int64  `json:"idle_seconds"`
+}
+
 // RoomManager quản lý danh sách các sợi dây phòng trong RAM
 type RoomManager struct {
 	sync.RWMutex
-	rooms map[string]*RoomState
+	rooms   map[string]*RoomState
+	maxIdle time.Duration
 }
 
 var globalRooms = &RoomManager{
-	rooms: make(map[string]*RoomState),
+	rooms:   make(map[string]*RoomState),
+	maxIdle: 2 * time.Hour,
+}
+
+// SetMaxIdle cập nhật thời gian hết hạn phòng động
+func (m *RoomManager) SetMaxIdle(d time.Duration) {
+	if d < time.Minute {
+		d = time.Minute
+	}
+	m.Lock()
+	m.maxIdle = d
+	m.Unlock()
+}
+
+// ListRooms trả về danh sách tóm tắt các phòng đang tồn tại trong RAM
+func (m *RoomManager) ListRooms() []RoomSummary {
+	m.RLock()
+	roomsCopy := make([]*RoomState, 0, len(m.rooms))
+	for _, r := range m.rooms {
+		roomsCopy = append(roomsCopy, r)
+	}
+	m.RUnlock()
+
+	now := time.Now()
+	result := make([]RoomSummary, 0, len(roomsCopy))
+	for _, r := range roomsCopy {
+		r.RLock()
+		pType := "empty"
+		fileName := ""
+		var fileSize int64
+		textLen := 0
+		switch r.Slot.Type {
+		case PayloadText:
+			pType = "text"
+			textLen = len(r.Slot.TextData)
+		case PayloadFile:
+			pType = "file"
+			fileName = r.Slot.FileName
+			fileSize = r.Slot.FileSize
+		case PayloadChunkStream:
+			pType = "chunk"
+			fileName = r.Slot.FileName
+			fileSize = r.Slot.FileSize
+		}
+		idle := int64(now.Sub(r.LastActive).Seconds())
+		if idle < 0 {
+			idle = 0
+		}
+		result = append(result, RoomSummary{
+			Slug:           r.Slug,
+			PayloadType:    pType,
+			FileName:       fileName,
+			FileSize:       fileSize,
+			TextLength:     textLen,
+			SenderActive:   r.SenderConn != nil,
+			ReceiverActive: r.ReceiverConn != nil,
+			IdleSeconds:    idle,
+		})
+		r.RUnlock()
+	}
+	return result
 }
 
 // NewRoom khởi tạo một sợi dây phòng mới
@@ -342,8 +415,14 @@ func (m *RoomManager) Delete(slug string) {
 	}
 }
 
-// StartTTLWorker định kỳ dọn dẹp các phòng quá hạn (2 giờ không hoạt động)
-func (m *RoomManager) StartTTLWorker(checkInterval time.Duration, maxIdle time.Duration) {
+// StartTTLWorker định kỳ dọn dẹp các phòng quá hạn không hoạt động
+func (m *RoomManager) StartTTLWorker(checkInterval time.Duration, defaultMaxIdle time.Duration) {
+	m.Lock()
+	if m.maxIdle == 0 {
+		m.maxIdle = defaultMaxIdle
+	}
+	m.Unlock()
+
 	go func() {
 		ticker := time.NewTicker(checkInterval)
 		defer ticker.Stop()
@@ -353,9 +432,13 @@ func (m *RoomManager) StartTTLWorker(checkInterval time.Duration, maxIdle time.D
 			var expiredSlugs []string
 
 			m.RLock()
+			limit := m.maxIdle
+			if limit <= 0 {
+				limit = defaultMaxIdle
+			}
 			for slug, room := range m.rooms {
 				room.RLock()
-				if now.Sub(room.LastActive) > maxIdle {
+				if now.Sub(room.LastActive) > limit {
 					expiredSlugs = append(expiredSlugs, slug)
 				}
 				room.RUnlock()

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,16 +22,22 @@ import (
 
 // EnvConfig lưu cấu hình đọc từ file .env
 type EnvConfig struct {
-	Port             string
-	CloudflareToken  string
-	CustomDomain     string
-	TunnelProtocol   string
-	ShortlinkGateway string
+	Port             string `json:"port"`
+	CloudflareToken  string `json:"cloudflare_token"`
+	CustomDomain     string `json:"custom_domain"`
+	TunnelProtocol   string `json:"tunnel_protocol"`
+	ShortlinkGateway string `json:"shortlink_gateway"`
+	RoomTTLMinutes   int    `json:"room_ttl_minutes"`
 }
 
 // loadEnvFile tìm và đọc file .env
 func loadEnvFile(dir string) EnvConfig {
-	cfg := EnvConfig{Port: "8080", TunnelProtocol: "http2", ShortlinkGateway: "https://s.wd.io.vn"}
+	cfg := EnvConfig{
+		Port:             "8080",
+		TunnelProtocol:   "http2",
+		ShortlinkGateway: "https://s.wd.io.vn",
+		RoomTTLMinutes:   120,
+	}
 
 	// Tìm .env ở thư mục exe hoặc thư mục làm việc hiện tại
 	envPaths := []string{
@@ -67,6 +74,10 @@ func loadEnvFile(dir string) EnvConfig {
 						}
 					case "SHORTLINK_GATEWAY":
 						cfg.ShortlinkGateway = val
+					case "ROOM_TTL_MINUTES":
+						if mins, err := strconv.Atoi(val); err == nil && mins > 0 {
+							cfg.RoomTTLMinutes = mins
+						}
 					}
 				}
 			}
@@ -87,8 +98,12 @@ func saveEnvFile(dir string, cfg EnvConfig) error {
 	if gw == "" {
 		gw = "https://s.wd.io.vn"
 	}
-	content := fmt.Sprintf("# WireDrop FastHosting Configuration\nPORT=%s\nCLOUDFLARE_TUNNEL_TOKEN=%s\nCUSTOM_DOMAIN=%s\nTUNNEL_PROTOCOL=%s\nSHORTLINK_GATEWAY=%s\n",
-		cfg.Port, cfg.CloudflareToken, cfg.CustomDomain, proto, gw)
+	ttlMins := cfg.RoomTTLMinutes
+	if ttlMins <= 0 {
+		ttlMins = 120
+	}
+	content := fmt.Sprintf("# WireDrop FastHosting Configuration\nPORT=%s\nCLOUDFLARE_TUNNEL_TOKEN=%s\nCUSTOM_DOMAIN=%s\nTUNNEL_PROTOCOL=%s\nSHORTLINK_GATEWAY=%s\nROOM_TTL_MINUTES=%d\n",
+		cfg.Port, cfg.CloudflareToken, cfg.CustomDomain, proto, gw, ttlMins)
 	return os.WriteFile(p, []byte(content), 0644)
 }
 
@@ -414,6 +429,7 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 		fmt.Printf("[*] Dang ket noi Cloudflare Named Tunnel theo Token (protocol: %s)...\n", proto)
 		cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "run", "--token", cfg.CloudflareToken)
 	}
+	hideChildWindow(cfCmd)
 
 	// Đọc cả stdout và stderr của cloudflared qua io.Pipe để lấy URL (bất kể phiên bản cloudflared ghi vào kênh nào)
 	pr, pw := io.Pipe()
@@ -592,6 +608,9 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 	if cfCmd.Process != nil {
 		_ = cfCmd.Process.Kill()
 	}
+	if isQuick && useShortlink && randSlug != "" {
+		deleteShortlinkWithGateway(cfg.ShortlinkGateway, randSlug)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
@@ -647,4 +666,21 @@ func registerShortlinkWithGateway(gatewayURL, slug, targetURL string) (string, s
 	}
 
 	return res.ShortR, res.ShortS
+}
+
+// deleteShortlinkWithGateway thu hồi shortlink khi tắt Tunnel
+func deleteShortlinkWithGateway(gatewayURL, slug string) {
+	gatewayURL = strings.TrimRight(strings.TrimSpace(gatewayURL), "/")
+	if gatewayURL == "" || strings.EqualFold(gatewayURL, "none") || slug == "" {
+		return
+	}
+	req, err := http.NewRequest(http.MethodDelete, gatewayURL+"/register/"+slug, nil)
+	if err != nil {
+		return
+	}
+	client := &http.Client{Timeout: 2500 * time.Millisecond}
+	resp, err := client.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
 }

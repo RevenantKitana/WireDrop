@@ -1385,5 +1385,127 @@ func TestReverseFlowUplinkAndGuestTX(t *testing.T) {
 	}
 }
 
+func TestHostPanelLocalhostGuard(t *testing.T) {
+	handler := createHandler()
+	ts := httptest.NewServer(handler)
+	defer ts.Close()
+
+	// 1. Truy cập hợp lệ từ localhost -> 200 OK
+	resLocal, err := http.Get(ts.URL + "/host")
+	if err != nil {
+		t.Fatalf("Lỗi gọi /host từ localhost: %v", err)
+	}
+	resLocal.Body.Close()
+	if resLocal.StatusCode != http.StatusOK {
+		t.Errorf("Kỳ vọng 200 OK từ localhost, nhận %d", resLocal.StatusCode)
+	}
+
+	// 2. Truy cập qua Cloudflare Tunnel (có CF-Connecting-IP dù RemoteAddr là 127.0.0.1) -> 403 Forbidden
+	tunnelCases := []struct {
+		name   string
+		header string
+		val    string
+		host   string
+	}{
+		{"CF-Connecting-IP", "CF-Connecting-IP", "203.0.113.5", ""},
+		{"CF-Ray", "CF-Ray", "8abc12345-SIN", ""},
+		{"X-Forwarded-For", "X-Forwarded-For", "203.0.113.5", ""},
+		{"TryCloudflare Host", "", "", "random-tunnel.trycloudflare.com"},
+	}
+
+	for _, tc := range tunnelCases {
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/host/status", nil)
+		if tc.header != "" {
+			req.Header.Set(tc.header, tc.val)
+		}
+		if tc.host != "" {
+			req.Host = tc.host
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("[%s] Lỗi request: %v", tc.name, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("[%s] Kỳ vọng 403 Forbidden, nhận %d", tc.name, resp.StatusCode)
+		}
+	}
+}
+
+func TestHostPanelRoomsAndConfig(t *testing.T) {
+	tmpDir := t.TempDir()
+	hostCtrl.Init(tmpDir, EnvConfig{
+		Port:             "8080",
+		TunnelProtocol:   "http2",
+		ShortlinkGateway: "https://s.wd.io.vn",
+		RoomTTLMinutes:   120,
+	})
+
+	handler := createHandler()
+	ts := httptest.NewServer(handler)
+	defer ts.Close()
+
+	// 1. Tạo phòng và nạp text
+	slug := "hostpaneltest"
+	postResp, err := http.Post(fmt.Sprintf("%s/%s-s", ts.URL, slug), "text/plain", strings.NewReader("echo host"))
+	if err != nil || postResp.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi nạp text: %v", err)
+	}
+	postResp.Body.Close()
+
+	// 2. Kiểm tra GET /api/host/rooms thấy phòng vừa tạo
+	roomsResp, err := http.Get(ts.URL + "/api/host/rooms")
+	if err != nil || roomsResp.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi lấy danh sách phòng: %v", err)
+	}
+	var listData struct {
+		Rooms []RoomSummary `json:"rooms"`
+	}
+	_ = json.NewDecoder(roomsResp.Body).Decode(&listData)
+	roomsResp.Body.Close()
+
+	found := false
+	for _, r := range listData.Rooms {
+		if r.Slug == slug && r.PayloadType == "text" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("Không tìm thấy phòng %q trong /api/host/rooms: %+v", slug, listData.Rooms)
+	}
+
+	// 3. Xóa phòng qua DELETE /api/host/rooms/{room}
+	delReq, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/host/rooms/%s", ts.URL, slug), nil)
+	delResp, err := http.DefaultClient.Do(delReq)
+	if err != nil || delResp.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi xóa phòng: %v", err)
+	}
+	delResp.Body.Close()
+
+	if _, exists := globalRooms.Get(slug); exists {
+		t.Errorf("Phòng %q vẫn tồn tại sau khi DELETE", slug)
+	}
+
+	// 4. Lưu cấu hình .env hợp lệ và kiểm tra port không hợp lệ bị chặn
+	badCfgResp, _ := http.Post(ts.URL+"/api/host/config", "application/json", strings.NewReader(`{"port":"99999"}`))
+	badCfgResp.Body.Close()
+	if badCfgResp.StatusCode != http.StatusBadRequest {
+		t.Errorf("Kỳ vọng 400 cho port 99999, nhận %d", badCfgResp.StatusCode)
+	}
+
+	goodCfgResp, err := http.Post(ts.URL+"/api/host/config", "application/json", strings.NewReader(`{"port":"8080","room_ttl_minutes":45,"tunnel_protocol":"http2","shortlink_gateway":"https://s.wd.io.vn"}`))
+	if err != nil || goodCfgResp.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi lưu config hợp lệ: %v", err)
+	}
+	goodCfgResp.Body.Close()
+
+	loaded := loadEnvFile(tmpDir)
+	if loaded.RoomTTLMinutes != 45 {
+		t.Errorf("Kỳ vọng RoomTTLMinutes=45 trong .env, nhận %d", loaded.RoomTTLMinutes)
+	}
+}
+
+
 
 
