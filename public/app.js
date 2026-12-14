@@ -80,6 +80,23 @@
     let effectiveOrigin = location.origin;
     let maxFileSizeBytes = 0;
     let toolDownloadURL = "https://github.com/RevenantKitana/WireDrop/releases";
+    let uplinkOs = "linux";
+
+    function updateUplinkCheatCode() {
+        if (isHome || isSender) return;
+        const codeEl = $("uplinkCheatCode");
+        if (!codeEl) return;
+        const txUrl = activeShortTxURL || `${effectiveOrigin}/${slug}-s`;
+        if (uplinkOs === "linux") {
+            codeEl.textContent = `curl -s -F "file=@file.bin" ${txUrl}`;
+        } else if (uplinkOs === "alpine") {
+            codeEl.textContent = `wget -qO- --post-file=file.bin ${txUrl}`;
+        } else if (uplinkOs === "win") {
+            codeEl.textContent = `iwr -Method Post -InFile file.bin ${txUrl}`;
+        } else {
+            codeEl.textContent = txUrl;
+        }
+    }
 
     function syncEffectiveOrigin(d) {
         if (!d) return;
@@ -97,11 +114,15 @@
             if (effectiveOrigin !== d.public_url) {
                 effectiveOrigin = d.public_url;
                 updateCheatCode();
+        updateUplinkCheatCode();
+                updateUplinkCheatCode();
             }
         } else if (d.lan_url && (location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
             if (effectiveOrigin !== d.lan_url) {
                 effectiveOrigin = d.lan_url;
                 updateCheatCode();
+        updateUplinkCheatCode();
+                updateUplinkCheatCode();
             }
         }
     }
@@ -429,6 +450,7 @@
         $("editorContainer").style.display = "flex";
         $("fileDropzone").style.display = "none";
         updateCheatCode();
+        updateUplinkCheatCode();
     }
 
     function showFileDropzone() {
@@ -450,6 +472,7 @@
             $("fileActiveCard").style.display = "none";
         }
         updateCheatCode();
+        updateUplinkCheatCode();
     }
 
     function getOptimalChunkSize(fileSize) {
@@ -474,6 +497,7 @@
             batchInfo.textContent = tChunks > 1 ? `${tChunks} Mảnh (${fmtSize(cSize)}/mảnh) • Sẵn sàng` : `1 Mảnh duy nhất (${fmtSize(size)}) • Sẵn sàng`;
         }
         updateCheatCode();
+        updateUplinkCheatCode();
     }
 
     function showRecvText(txt) {
@@ -915,6 +939,7 @@
         }
 
         updateCheatCode();
+        updateUplinkCheatCode();
         connectSSE();
     }
 
@@ -1009,10 +1034,21 @@
     const btnCopyTxInvite = $("btnCopyTxInvite");
     if (btnCopyTxInvite) {
         btnCopyTxInvite.onclick = () => {
-            const txUrl = activeShortTxURL || `${effectiveOrigin}/${slug}-s`;
-            copyText(txUrl, "[✓ ĐÃ SAO CHÉP LINK MỜI GỬI (TX)]");
+            const codeEl = $("uplinkCheatCode");
+            const txt = codeEl ? codeEl.textContent : (activeShortTxURL || `${effectiveOrigin}/${slug}-s`);
+            copyText(txt, "[✓ ĐÃ SAO CHÉP LỆNH / LINK TX]");
         };
     }
+
+    document.querySelectorAll(".rx-uplink-tab").forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll(".rx-uplink-tab").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            uplinkOs = btn.dataset.upos;
+            updateUplinkCheatCode();
+        };
+    });
+    updateUplinkCheatCode();
 
     const btnShortenRx = $("btnShortenRx");
     if (btnShortenRx) {
@@ -1029,7 +1065,8 @@
                 if (data && !data.fallback && data.short_s) {
                     activeShortTxURL = data.short_s;
                     if (data.short_r) activeShortURL = data.short_r;
-                    copyText(data.short_s, "[✓ ĐÃ TẠO SHORTLINK MỜI GỬI (TX)]");
+                    updateUplinkCheatCode();
+                    copyText($("uplinkCheatCode") ? $("uplinkCheatCode").textContent : data.short_s, "[✓ ĐÃ TẠO SHORTLINK MỜI GỬI (TX)]");
                     btnShortenRx.textContent = "✓ ĐÃ RÚT GỌN";
                 } else {
                     btnShortenRx.textContent = "⚡ RÚT GỌN";
@@ -1069,6 +1106,7 @@
                     if (data.short_r) activeShortURL = data.short_r;
                     if (data.short_s) activeShortTxURL = data.short_s;
                     updateCheatCode();
+        updateUplinkCheatCode();
                     btnShorten.textContent = "✓ ĐÃ RÚT GỌN";
                     showToast("[ĐÃ TẠO SHORTLINK wd.io.vn]");
                 } else {
@@ -1263,6 +1301,7 @@
             tab.classList.add("active");
             os = tab.dataset.os;
             updateCheatCode();
+        updateUplinkCheatCode();
         };
     });
 

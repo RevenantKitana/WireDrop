@@ -271,12 +271,22 @@ Write-Host 'Hello from WireDrop' -ForegroundColor Green
 
                 <!-- THANH THAO TÁC CỐ ĐỊNH Ở DƯỚI -->
                 <div class="rx-fixed-bar">
-                    <div class="rx-bar-header" style="justify-content: space-between;">
+                    <div class="rx-bar-header" style="justify-content: space-between; margin-bottom: 6px;">
                         <div class="rx-invite-wrap" style="display: flex; gap: 8px; align-items: center;">
-                            <button id="btnCopyTxInvite" class="btn-white" type="button" title="Sao chép link mời máy khách gửi dữ liệu (TX)">⚡ COPY LINK MỜI GỬI (TX)</button>
-                            <button id="btnShortenRx" class="btn-white" type="button" title="Tạo shortlink wd.io.vn cho máy gửi">⚡ RÚT GỌN</button>
+                            <span class="rx-title" style="font-size:11px;">LỆNH ĐẨY TỪ MÁY KHÁCH (TX):</span>
+                            <div class="os-tabs">
+                                <button class="rx-uplink-tab active" data-upos="linux" type="button">LINUX</button>
+                                <button class="rx-uplink-tab" data-upos="alpine" type="button">ALPINE</button>
+                                <button class="rx-uplink-tab" data-upos="win" type="button">WIN</button>
+                                <button class="rx-uplink-tab" data-upos="url" type="button">URL</button>
+                            </div>
                         </div>
                         <button id="btnCopyRecvText" class="btn-black">COPY DỮ LIỆU</button>
+                    </div>
+                    <div class="rx-cmd-row">
+                        <code id="uplinkCheatCode" class="rx-cmd">curl -s -F "file=@file.bin" http://.../88-s</code>
+                        <button id="btnShortenRx" class="btn-white" type="button" title="Tạo shortlink wd.io.vn cho máy gửi">⚡ RÚT GỌN</button>
+                        <button id="btnCopyTxInvite" class="btn-black" type="button">COPY</button>
                     </div>
                 </div>
             </div>
