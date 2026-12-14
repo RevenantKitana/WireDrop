@@ -12,7 +12,7 @@
         }
         return res;
     }
-    const defaultSlug = generateSlug(4);
+    const defaultSlug = generateSlug(2);
     let slug = defaultSlug, isSender = true, isHome = false, os = "linux", sse = null, saveTimer = null, typing = false, pollTimer = null, currentUploadXhr = null, chunkUploadState = null;
 
     // Quản lý mã kết nối vật lý (Physical Connection ID) lưu theo phiên phòng/vai trò để F5 không bị khóa 409

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const Version = "v0.9.0"
+const Version = "v0.9.1"
 const defaultSlugChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 func randomSlug(n int) string {
@@ -151,10 +151,14 @@ func roomDispatcher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Nếu server đang bật chế độ Gateway (ví dụ Render) và slug khớp shortlink đã đăng ký -> 302 Redirect ngay
+	// Nếu server đang bật chế độ Gateway (ví dụ Render) và room khớp server_id đã đăng ký -> 302 Redirect sang trang chủ server đó
 	if isGatewayEnabled() && r.Method == http.MethodGet {
-		if targetURL, ok := integratedGW.LookupRedirect(room); ok {
-			http.Redirect(w, r, targetURL, http.StatusFound)
+		if room == "0" {
+			http.Redirect(w, r, "/#", http.StatusFound)
+			return
+		}
+		if targetURL, ok := integratedGW.LookupServer(room); ok {
+			http.Redirect(w, r, targetURL+"/#", http.StatusFound)
 			return
 		}
 	}
@@ -174,6 +178,43 @@ func roomDispatcher(w http.ResponseWriter, r *http.Request) {
 	} else {
 		http.Redirect(w, r, fmt.Sprintf("/%s-s", room), http.StatusFound)
 	}
+}
+
+// serverPrefixDispatcher điều phối đường dẫn 2 tầng /{serverId}/{rest...}
+// - serverId == "0": chính Backend Public (Render)
+// - serverId != "0": 302 Redirect sang side-user-server đã đăng ký
+func serverPrefixDispatcher(w http.ResponseWriter, r *http.Request) {
+	sid := strings.ToLower(strings.TrimSpace(r.PathValue("serverId")))
+	rest := strings.TrimPrefix(r.PathValue("rest"), "/")
+
+	if sid == "0" {
+		if rest == "" {
+			serveIndexHTML(w, r)
+			return
+		}
+		r.SetPathValue("room", rest)
+		roomDispatcher(w, r)
+		return
+	}
+
+	if isGatewayEnabled() {
+		if targetURL, ok := integratedGW.LookupServer(sid); ok {
+			dest := targetURL + "/" + rest
+			if r.URL.RawQuery != "" {
+				dest += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, dest, http.StatusFound)
+			return
+		}
+	}
+
+	if isCLI(r) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = fmt.Fprintf(w, "# WireDrop: server /%s khong ton tai hoac da het han\n", sid)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // createHandler khởi tạo ServeMux và middleware của WireDrop
@@ -216,7 +257,8 @@ func createHandler() http.Handler {
 	mux.HandleFunc("POST /{room}/chunk", handleChunkUpload)
 	mux.HandleFunc("POST /{room}/abort", handleChunkAbort)
 
-	// 4. Điều hướng thống nhất cho /{room} (bao gồm cả *-s và *-r)
+	// 4. Điều hướng thống nhất cho /{room} (bao gồm cả *-s và *-r) và /{serverId}/{rest...}
+	mux.HandleFunc("GET /{serverId}/{rest...}", serverPrefixDispatcher)
 	mux.HandleFunc("GET /{room}", roomDispatcher)
 	mux.HandleFunc("POST /{room}", roomDispatcher)
 

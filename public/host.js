@@ -44,7 +44,7 @@
     let activeRole = "s";
     let pendingAutoEnterInternet = false;
     let prevScreenBeforeSettings = "launcher";
-    let defaultRoomSlug = genRandomSlug(5);
+    let defaultRoomSlug = genRandomSlug(2);
     const shortlinksBySlug = {};   // Cache { [slug]: { short_r, short_s } } đã đăng ký thật trên Gateway
 
     function showScreen(name) {
@@ -69,8 +69,14 @@
     function updateShareBar() {
         const hint = $("workspaceNetHint");
         if (!hint) return;
-        if (workspaceMode === "internet" && currentSnap && currentSnap.public_url) {
-            hint.textContent = "Đang mở Internet (Cloudflare Tunnel)";
+        if (workspaceMode === "internet" && currentSnap) {
+            if (currentSnap.short_base) {
+                hint.textContent = `Shortlink Server: ${currentSnap.short_base}`;
+            } else if (currentSnap.public_url) {
+                hint.textContent = "Đang mở Internet (Cloudflare Tunnel)";
+            } else {
+                hint.textContent = "";
+            }
         } else if (workspaceMode === "local" && currentSnap) {
             hint.textContent = `Nội bộ LAN: ${currentSnap.lan_url || currentSnap.local_url || "http://127.0.0.1:8080"}`;
         } else {
@@ -88,10 +94,7 @@
         }
         const curSrc = $("aioFrame").getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-            const initialSlug = (mode === "internet" && currentSnap && currentSnap.short_slug)
-                ? currentSnap.short_slug
-                : ($("simpleRoomInput").value || defaultRoomSlug);
-            loadInWorkspace(initialSlug, activeRole);
+            loadInWorkspace($("simpleRoomInput").value || defaultRoomSlug, activeRole);
         } else {
             updateShareBar();
         }

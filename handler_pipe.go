@@ -556,7 +556,11 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 		var publicURL, lanURL string
 		if isLocalhostRequest(r) {
 			snap := hostCtrl.Snapshot()
-			publicURL = snap.PublicURL
+			if snap.ShortBase != "" {
+				publicURL = snap.ShortBase
+			} else {
+				publicURL = snap.PublicURL
+			}
 			lanURL = snap.LanURL
 		}
 		respData := map[string]interface{}{
@@ -642,7 +646,11 @@ func handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 	var initPublicURL, initLanURL string
 	if isLocalhostRequest(r) {
 		snap := hostCtrl.Snapshot()
-		initPublicURL = snap.PublicURL
+		if snap.ShortBase != "" {
+			initPublicURL = snap.ShortBase
+		} else {
+			initPublicURL = snap.PublicURL
+		}
 		initLanURL = snap.LanURL
 	}
 	initData, _ := json.Marshal(map[string]interface{}{

@@ -453,28 +453,28 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 		}
 	}
 
-	randSlug := randomSlug(5)
+	randSlug := randomSlug(2)
 
-	var shortURL_R, shortURL_S string
+	var serverID, baseShort, renewToken string
 	if isQuick && useShortlink && cfg.ShortlinkGateway != "" && !strings.EqualFold(cfg.ShortlinkGateway, "none") {
-		fmt.Printf("[*] Dang dang ky Shortlink tren %s...", cfg.ShortlinkGateway)
-		shortURL_R, shortURL_S = registerShortlinkWithGateway(cfg.ShortlinkGateway, randSlug, activeURL)
-		if shortURL_R != "" {
-			fmt.Println(" [THANH CONG]")
+		fmt.Printf("[*] Dang dang ky Server Shortlink tren %s...", cfg.ShortlinkGateway)
+		serverID, baseShort, renewToken = registerServerWithGateway(cfg.ShortlinkGateway, activeURL, "", "")
+		if baseShort != "" {
+			fmt.Printf(" [THANH CONG: %s]\n", baseShort)
 		} else {
 			fmt.Println(" [BO QUA (Fallback link goc)]")
 		}
 	}
 
 	// Duy trì gia hạn TTL shortlink mỗi 45 phút nếu có shortlink
-	if shortURL_R != "" {
+	if baseShort != "" {
 		go func() {
 			ticker := time.NewTicker(45 * time.Minute)
 			defer ticker.Stop()
 			for {
 				select {
 				case <-ticker.C:
-					_, _ = registerShortlinkWithGateway(cfg.ShortlinkGateway, randSlug, activeURL)
+					_, _, _ = registerServerWithGateway(cfg.ShortlinkGateway, activeURL, serverID, renewToken)
 				case <-sigChan:
 					return
 				}
@@ -484,22 +484,18 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 
 	fmt.Println()
 	fmt.Println("================================================================")
-	if isQuick {
-		fmt.Println("       WIREDROP FASTHOST ONLINE (TURBO CORE v0.7.1)             ")
-	} else {
-		fmt.Println("       WIREDROP FASTHOST ONLINE (DOMAIN CA NHAN CO DINH)        ")
-	}
+	fmt.Println("       WIREDROP FASTHOST ONLINE (TURBO CORE)                    ")
 	fmt.Println("================================================================")
-	if shortURL_R != "" {
-		fmt.Printf(" • Link Nhan Nhanh (Go tay tren Mobile):   %s\n", shortURL_R)
-		fmt.Println("   (Dung luong 0 Byte RAM, cho phep tat man hinh tren dien thoai)")
+	if baseShort != "" {
+		fmt.Printf(" • Base Shortlink Server: %s (ID: %s)\n", baseShort, serverID)
+		fmt.Printf(" • Link Nhan Nhanh (RX):  %s/%s-r\n", baseShort, randSlug)
 		fmt.Println()
 		fmt.Println(" • Lenh Nhan Nhanh (CLI):")
-		fmt.Printf("   Linux/macOS:           curl -sL %s | sh\n", shortURL_R)
-		fmt.Printf("   Windows PowerShell:    irm %s | iex\n", shortURL_R)
-		fmt.Printf("   Tai File:              curl -sLJO %s\n", shortURL_R)
+		fmt.Printf("   Linux/macOS:           curl -sL %s/%s-r | sh\n", baseShort, randSlug)
+		fmt.Printf("   Alpine (wget):         wget -qO- %s/%s-r | sh\n", baseShort, randSlug)
+		fmt.Printf("   Windows PowerShell:    irm %s/%s-r | iex\n", baseShort, randSlug)
 		fmt.Println()
-		fmt.Printf(" • Web Phat (TX):         %s\n", shortURL_S)
+		fmt.Printf(" • Web Phat (TX):         %s/%s-s\n", baseShort, randSlug)
 		fmt.Printf(" • Duong ham goc:         %s/%s-s\n", activeURL, randSlug)
 	} else {
 		fmt.Printf(" • Web Hub (Trang chu #):   %s/#\n", activeURL)
@@ -515,7 +511,6 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 	if isQuick {
 		fmt.Println("----------------------------------------------------------------")
 		fmt.Println(" [!] Luu y: Mot so nha mang VN (Viettel/VNPT/FPT) chan trycloudflare.com")
-		fmt.Println("     Neu may khac khong truy cap duoc, hay dung [2] Domain ca nhan!")
 	}
 	fmt.Println("----------------------------------------------------------------")
 	fmt.Println(" [Nhan Ctrl + C de dung va dong duong ham bat cu luc nao]")
@@ -533,8 +528,8 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 	if cfCmd.Process != nil {
 		_ = cfCmd.Process.Kill()
 	}
-	if isQuick && useShortlink && randSlug != "" {
-		deleteShortlinkWithGateway(cfg.ShortlinkGateway, randSlug)
+	if isQuick && useShortlink && serverID != "" {
+		deleteShortlinkWithGateway(cfg.ShortlinkGateway, serverID, renewToken)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -557,7 +552,50 @@ func logFatalIfInteractive(msg string) {
 	os.Exit(1)
 }
 
-// registerShortlinkWithGateway đăng ký slug và targetURL với Shortlink Gateway
+// registerServerWithGateway đăng ký 1 server_id ngắn (2 ký tự) cho toàn bộ side-user-server
+func registerServerWithGateway(gatewayURL, targetURL, serverID, renewToken string) (string, string, string) {
+	gatewayURL = strings.TrimRight(strings.TrimSpace(gatewayURL), "/")
+	if gatewayURL == "" || strings.EqualFold(gatewayURL, "none") {
+		return "", "", ""
+	}
+
+	payload := map[string]interface{}{
+		"target": targetURL,
+		"ttl":    3600,
+	}
+	if serverID != "" {
+		payload["server_id"] = serverID
+	}
+	if renewToken != "" {
+		payload["renew_token"] = renewToken
+	}
+	reqBody, _ := json.Marshal(payload)
+
+	client := &http.Client{Timeout: 3500 * time.Millisecond}
+	resp, err := client.Post(gatewayURL+"/register", "application/json", bytes.NewReader(reqBody))
+	if err != nil {
+		return "", "", ""
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", "", ""
+	}
+
+	var res struct {
+		Status     string `json:"status"`
+		ServerID   string `json:"server_id"`
+		BaseShort  string `json:"base_short"`
+		RenewToken string `json:"renew_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return "", "", ""
+	}
+
+	return res.ServerID, res.BaseShort, res.RenewToken
+}
+
+// registerShortlinkWithGateway giữ tương thích cho các lệnh đơn lẻ
 func registerShortlinkWithGateway(gatewayURL, slug, targetURL string) (string, string) {
 	gatewayURL = strings.TrimRight(strings.TrimSpace(gatewayURL), "/")
 	if gatewayURL == "" || strings.EqualFold(gatewayURL, "none") {
@@ -582,26 +620,36 @@ func registerShortlinkWithGateway(gatewayURL, slug, targetURL string) (string, s
 	}
 
 	var res struct {
-		Status string `json:"status"`
-		ShortR string `json:"short_r"`
-		ShortS string `json:"short_s"`
+		Status    string `json:"status"`
+		BaseShort string `json:"base_short"`
+		ShortR    string `json:"short_r"`
+		ShortS    string `json:"short_s"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
 		return "", ""
 	}
-
-	return res.ShortR, res.ShortS
+	if res.ShortR != "" {
+		return res.ShortR, res.ShortS
+	}
+	if res.BaseShort != "" {
+		cleanSlug := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(slug), "-r"), "-s")
+		return fmt.Sprintf("%s/%s-r", res.BaseShort, cleanSlug), fmt.Sprintf("%s/%s-s", res.BaseShort, cleanSlug)
+	}
+	return "", ""
 }
 
-// deleteShortlinkWithGateway thu hồi shortlink khi tắt Tunnel
-func deleteShortlinkWithGateway(gatewayURL, slug string) {
+// deleteShortlinkWithGateway thu hồi server_id / shortlink khi tắt Tunnel
+func deleteShortlinkWithGateway(gatewayURL, id, renewToken string) {
 	gatewayURL = strings.TrimRight(strings.TrimSpace(gatewayURL), "/")
-	if gatewayURL == "" || strings.EqualFold(gatewayURL, "none") || slug == "" {
+	if gatewayURL == "" || strings.EqualFold(gatewayURL, "none") || id == "" {
 		return
 	}
-	req, err := http.NewRequest(http.MethodDelete, gatewayURL+"/register/"+slug, nil)
+	req, err := http.NewRequest(http.MethodDelete, gatewayURL+"/register/"+id, nil)
 	if err != nil {
 		return
+	}
+	if renewToken != "" {
+		req.Header.Set("X-Renew-Token", renewToken)
 	}
 	client := &http.Client{Timeout: 2500 * time.Millisecond}
 	resp, err := client.Do(req)

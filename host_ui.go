@@ -72,6 +72,7 @@ type HostStatusSnapshot struct {
 	LocalURL         string    `json:"local_url"`
 	LanURL           string    `json:"lan_url"`
 	PublicURL        string    `json:"public_url"`
+	ShortBase        string    `json:"short_base"`
 	ShortR           string    `json:"short_r"`
 	ShortS           string    `json:"short_s"`
 	ShortSlug        string    `json:"short_slug"`
@@ -91,9 +92,11 @@ type HostController struct {
 	cfg           EnvConfig
 	mode          string
 	publicURL     string
+	shortBase     string
 	shortR        string
 	shortS        string
 	shortSlug     string
+	renewToken    string
 	lastError     string
 	cfCmd         *exec.Cmd
 	stopChan      chan struct{}
@@ -185,6 +188,7 @@ func (hc *HostController) Snapshot() HostStatusSnapshot {
 	cfg := hc.cfg
 	mode := hc.mode
 	pub := hc.publicURL
+	sb := hc.shortBase
 	sr := hc.shortR
 	ss := hc.shortS
 	slug := hc.shortSlug
@@ -213,6 +217,7 @@ func (hc *HostController) Snapshot() HostStatusSnapshot {
 		LocalURL:         "http://127.0.0.1:" + cfg.Port,
 		LanURL:           "http://" + lanIP + ":" + cfg.Port,
 		PublicURL:        pub,
+		ShortBase:        sb,
 		ShortR:           sr,
 		ShortS:           ss,
 		ShortSlug:        slug,
@@ -261,14 +266,17 @@ func (hc *HostController) StopTunnel() {
 	cmd := hc.cfCmd
 	stopCh := hc.stopChan
 	slug := hc.shortSlug
+	token := hc.renewToken
 	gw := hc.cfg.ShortlinkGateway
 	hc.cfCmd = nil
 	hc.stopChan = nil
 	hc.mode = "local"
 	hc.publicURL = ""
+	hc.shortBase = ""
 	hc.shortR = ""
 	hc.shortS = ""
 	hc.shortSlug = ""
+	hc.renewToken = ""
 	hc.lastError = ""
 	hc.Unlock()
 
@@ -279,7 +287,7 @@ func (hc *HostController) StopTunnel() {
 		_ = cmd.Process.Kill()
 	}
 	if slug != "" && gw != "" && !strings.EqualFold(gw, "none") {
-		go deleteShortlinkWithGateway(gw, slug)
+		go deleteShortlinkWithGateway(gw, slug, token)
 	}
 
 	hc.AppendLog("Đã dừng Cloudflare Tunnel. Chế độ hiện tại: Local Only.")
@@ -431,14 +439,12 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 			}
 		}
 
-		randSlug := randomSlug(5)
-		var shortR, shortS, shortSlug string
+		var serverID, baseShort, renewToken string
 		if isQuick && useShortlink && cfg.ShortlinkGateway != "" && !strings.EqualFold(cfg.ShortlinkGateway, "none") {
-			hc.AppendLog("Đang đăng ký shortlink trên " + cfg.ShortlinkGateway + "...")
-			shortR, shortS = registerShortlinkWithGateway(cfg.ShortlinkGateway, randSlug, activeURL)
-			if shortR != "" {
-				shortSlug = randSlug
-				hc.AppendLog("Shortlink sẵn sàng: " + shortR)
+			hc.AppendLog("Đang đăng ký Server ID ngắn trên " + cfg.ShortlinkGateway + "...")
+			serverID, baseShort, renewToken = registerServerWithGateway(cfg.ShortlinkGateway, activeURL, "", "")
+			if baseShort != "" {
+				hc.AppendLog("Shortlink Server sẵn sàng: " + baseShort + " (ID: " + serverID + ")")
 			} else {
 				hc.AppendLog("Không thể đăng ký shortlink, dùng URL tunnel gốc.")
 			}
@@ -448,9 +454,9 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 		if hc.stopChan == stopCh {
 			hc.mode = mode
 			hc.publicURL = activeURL
-			hc.shortR = shortR
-			hc.shortS = shortS
-			hc.shortSlug = shortSlug
+			hc.shortBase = baseShort
+			hc.shortSlug = serverID
+			hc.renewToken = renewToken
 			hc.lastError = ""
 		}
 		hc.Unlock()
@@ -459,7 +465,7 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 
 		var refreshTicker *time.Ticker
 		var refreshC <-chan time.Time
-		if shortSlug != "" {
+		if serverID != "" {
 			refreshTicker = time.NewTicker(45 * time.Minute)
 			refreshC = refreshTicker.C
 			defer refreshTicker.Stop()
@@ -468,7 +474,7 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 		for {
 			select {
 			case <-refreshC:
-				_, _ = registerShortlinkWithGateway(cfg.ShortlinkGateway, shortSlug, activeURL)
+				_, _, _ = registerServerWithGateway(cfg.ShortlinkGateway, activeURL, serverID, renewToken)
 			case <-stopCh:
 				return
 			case err := <-cfExitChan:
@@ -476,9 +482,11 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 				if hc.stopChan == stopCh {
 					hc.mode = "local"
 					hc.publicURL = ""
+					hc.shortBase = ""
 					hc.shortR = ""
 					hc.shortS = ""
 					hc.shortSlug = ""
+					hc.renewToken = ""
 					hc.cfCmd = nil
 					if err != nil {
 						hc.lastError = fmt.Sprintf("Tunnel đã ngắt: %v", err)

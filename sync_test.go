@@ -1592,32 +1592,54 @@ func TestRenderFileLimitAndIntegratedGateway(t *testing.T) {
 		t.Errorf("Kỳ vọng 413 cho file 9MB trên Render, nhận %d", resBig.StatusCode)
 	}
 
-	// 2. Đăng ký shortlink trực tiếp vào cùng backend Render (/register)
-	regResp, err := http.Post(ts.URL+"/register", "application/json", strings.NewReader(`{"slug":"rd99","target":"https://demo-render.trycloudflare.com"}`))
+	// 2. Đăng ký server_id 2 ký tự trực tiếp vào cùng backend Render (/register)
+	regResp, err := http.Post(ts.URL+"/register", "application/json", strings.NewReader(`{"target":"https://demo-render.trycloudflare.com"}`))
 	if err != nil || regResp.StatusCode != http.StatusOK {
 		t.Fatalf("Lỗi đăng ký trên integrated gateway: err=%v, status=%v", err, regResp.StatusCode)
 	}
+	var regData struct {
+		ServerID   string `json:"server_id"`
+		BaseShort  string `json:"base_short"`
+		RenewToken string `json:"renew_token"`
+	}
+	_ = json.NewDecoder(regResp.Body).Decode(&regData)
 	regResp.Body.Close()
 
-	// 3. Truy cập GET /rd99-r trên chính server này phải trả 302 Redirect sang tunnel
+	if len(regData.ServerID) != 2 || regData.ServerID == "0" || regData.RenewToken == "" {
+		t.Fatalf("ServerID hoặc RenewToken không hợp lệ: %+v", regData)
+	}
+
+	// 3. Truy cập GET /<server_id>/88-r phải trả 302 Redirect sang https://demo-render.trycloudflare.com/88-r
 	noFollow := &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	redirResp, _ := noFollow.Get(ts.URL + "/rd99-r")
+	redirResp, _ := noFollow.Get(fmt.Sprintf("%s/%s/88-r", ts.URL, regData.ServerID))
 	redirResp.Body.Close()
-	if redirResp.StatusCode != http.StatusFound || redirResp.Header.Get("Location") != "https://demo-render.trycloudflare.com/rd99-r" {
-		t.Errorf("Kỳ vọng 302 Redirect sang tunnel, nhận status=%d, loc=%q", redirResp.StatusCode, redirResp.Header.Get("Location"))
+	if redirResp.StatusCode != http.StatusFound || redirResp.Header.Get("Location") != "https://demo-render.trycloudflare.com/88-r" {
+		t.Errorf("Kỳ vọng 302 Redirect sang tunnel/88-r, nhận status=%d, loc=%q", redirResp.StatusCode, redirResp.Header.Get("Location"))
 	}
 
-	// 4. Phòng bình thường chưa đăng ký shortlink vẫn hoạt động bình thường trên Render
+	// 4. Server ID "0" phục vụ trực tiếp phòng của Backend Public (Render)
 	normalResp, err := http.Post(ts.URL+"/normalroom-s", "text/plain", strings.NewReader("hello render"))
 	if err != nil || normalResp.StatusCode != http.StatusOK {
 		t.Errorf("Phòng bình thường bị ảnh hưởng bởi gateway: err=%v", err)
 	}
 	if normalResp != nil {
 		normalResp.Body.Close()
+	}
+
+	cliReq0, _ := http.NewRequest(http.MethodGet, ts.URL+"/0/normalroom-r", nil)
+	cliReq0.Header.Set("User-Agent", "curl/8.5.0")
+	resp0, err := noFollow.Do(cliReq0)
+	if err != nil || resp0.StatusCode != http.StatusOK {
+		t.Fatalf("Lỗi truy cập /0/normalroom-r trên backend public: err=%v, status=%v", err, resp0.StatusCode)
+	}
+	body0, _ := io.ReadAll(resp0.Body)
+	resp0.Body.Close()
+	if !strings.Contains(string(body0), "hello render") {
+		t.Errorf("Nội dung từ /0/normalroom-r không khớp: %q", string(body0))
 	}
 }
 

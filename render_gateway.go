@@ -50,17 +50,18 @@ func isGatewayEnabled() bool {
 }
 
 // =========================================================================
-// INTEGRATED IN-MEMORY SHORTLINK REDIRECT GATEWAY
+// INTEGRATED IN-MEMORY SERVER-LEVEL SHORTLINK GATEWAY (2-CHAR SERVER ID)
+// ID "0" được dành riêng cho chính Backend Public (Render).
 // =========================================================================
 
 var (
 	gwAllowedTargetRegex = regexp.MustCompile(`(?i)^https://[a-z0-9\-]+\.trycloudflare\.com(/.*)?$`)
-	gwValidSlugRegex     = regexp.MustCompile(`(?i)^[a-z0-9\-]{2,16}$`)
 )
 
 type gwRouteEntry struct {
-	Target    string
-	ExpiresAt time.Time
+	Target     string
+	RenewToken string
+	ExpiresAt  time.Time
 }
 
 type gwRateBucket struct {
@@ -124,16 +125,37 @@ func (g *IntegratedGateway) allowRate(ip string) bool {
 	return true
 }
 
-func gwRandomNonce() string {
-	b := make([]byte, 12)
+func gwRandomHex(nBytes int) string {
+	b := make([]byte, nBytes)
 	if _, err := rand.Read(b); err != nil {
 		return fmt.Sprintf("%d", time.Now().UnixNano())
 	}
 	return hex.EncodeToString(b)
 }
 
+func (g *IntegratedGateway) allocateServerIDLocked() string {
+	now := time.Now()
+	for attempt := 0; attempt < 64; attempt++ {
+		id := randomSlug(2)
+		if id == "0" || id == "00" {
+			continue
+		}
+		if existing, ok := g.routes[id]; !ok || now.After(existing.ExpiresAt) {
+			return id
+		}
+	}
+	// Fallback 3 ký tự nếu 2 ký tự đã quá đầy
+	for attempt := 0; attempt < 32; attempt++ {
+		id := randomSlug(3)
+		if existing, ok := g.routes[id]; !ok || now.After(existing.ExpiresAt) {
+			return id
+		}
+	}
+	return ""
+}
+
 func (g *IntegratedGateway) verifyTarget(target string) (int, string) {
-	nonce := gwRandomNonce()
+	nonce := gwRandomHex(12)
 	probeURL := fmt.Sprintf("%s/health?probe=%s&format=json", target, nonce)
 	req, err := http.NewRequest(http.MethodGet, probeURL, nil)
 	if err != nil {
@@ -161,39 +183,20 @@ func (g *IntegratedGateway) verifyTarget(target string) (int, string) {
 	return http.StatusOK, ""
 }
 
-func (g *IntegratedGateway) isTargetAlive(target string) bool {
-	req, err := http.NewRequest(http.MethodHead, target+"/health", nil)
-	if err != nil {
-		return false
-	}
-	c := &http.Client{Timeout: 1500 * time.Millisecond}
-	resp, err := c.Do(req)
-	if err != nil {
-		return false
-	}
-	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
-}
-
-// LookupRedirect kiểm tra xem /{room} có phải shortlink đã đăng ký trên Gateway không
-func (g *IntegratedGateway) LookupRedirect(code string) (string, bool) {
-	clean := strings.TrimSpace(strings.ToLower(code))
-	suffix := "-r"
-	if strings.HasSuffix(clean, "-s") {
-		suffix = "-s"
-	}
-	baseSlug := strings.TrimSuffix(strings.TrimSuffix(clean, "-r"), "-s")
-	if baseSlug == "" {
+// LookupServer trả về tunnel URL gốc của 1 server_id đang hoạt động
+func (g *IntegratedGateway) LookupServer(serverID string) (string, bool) {
+	id := strings.TrimSpace(strings.ToLower(serverID))
+	if id == "" || id == "0" {
 		return "", false
 	}
 
 	g.RLock()
-	entry, ok := g.routes[baseSlug]
+	entry, ok := g.routes[id]
 	g.RUnlock()
 	if !ok || time.Now().After(entry.ExpiresAt) {
 		return "", false
 	}
-	return fmt.Sprintf("%s/%s%s", entry.Target, baseSlug, suffix), true
+	return entry.Target, true
 }
 
 func gwWriteJSONError(w http.ResponseWriter, status int, msg string) {
@@ -217,19 +220,13 @@ func handleGatewayRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Slug   string `json:"slug"`
-		Target string `json:"target"`
-		TTL    int    `json:"ttl"`
+		Target     string `json:"target"`
+		ServerID   string `json:"server_id"`
+		RenewToken string `json:"renew_token"`
+		TTL        int    `json:"ttl"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		gwWriteJSONError(w, http.StatusBadRequest, "Invalid JSON body")
-		return
-	}
-
-	slug := strings.TrimSpace(strings.ToLower(body.Slug))
-	slug = strings.TrimSuffix(strings.TrimSuffix(slug, "-r"), "-s")
-	if slug == "" || !gwValidSlugRegex.MatchString(slug) {
-		gwWriteJSONError(w, http.StatusBadRequest, "Invalid slug format (2-16 alphanumeric characters)")
 		return
 	}
 
@@ -244,25 +241,35 @@ func handleGatewayRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	integratedGW.RLock()
-	existing, exists := integratedGW.routes[slug]
-	integratedGW.RUnlock()
-	if exists && time.Now().Before(existing.ExpiresAt) && existing.Target != target {
-		if integratedGW.isTargetAlive(existing.Target) {
-			gwWriteJSONError(w, http.StatusConflict, "Conflict: Slug is currently held by another active WireDrop tunnel.")
-			return
-		}
-	}
-
 	ttl := 3600
 	if body.TTL > 60 && body.TTL <= 7200 {
 		ttl = body.TTL
 	}
 
+	reqID := strings.TrimSpace(strings.ToLower(body.ServerID))
+	reqToken := strings.TrimSpace(body.RenewToken)
+
 	integratedGW.Lock()
-	integratedGW.routes[slug] = gwRouteEntry{
-		Target:    target,
-		ExpiresAt: time.Now().Add(time.Duration(ttl) * time.Second),
+	var assignedID, renewToken string
+	if reqID != "" && reqID != "0" {
+		if existing, ok := integratedGW.routes[reqID]; ok && time.Now().Before(existing.ExpiresAt) && existing.RenewToken == reqToken && reqToken != "" {
+			assignedID = reqID
+			renewToken = reqToken
+		}
+	}
+	if assignedID == "" {
+		assignedID = integratedGW.allocateServerIDLocked()
+		if assignedID == "" {
+			integratedGW.Unlock()
+			gwWriteJSONError(w, http.StatusServiceUnavailable, "No server ID slots available")
+			return
+		}
+		renewToken = gwRandomHex(16)
+	}
+	integratedGW.routes[assignedID] = gwRouteEntry{
+		Target:     target,
+		RenewToken: renewToken,
+		ExpiresAt:  time.Now().Add(time.Duration(ttl) * time.Second),
 	}
 	integratedGW.Unlock()
 
@@ -271,13 +278,14 @@ func handleGatewayRegister(w http.ResponseWriter, r *http.Request) {
 		(strings.HasPrefix(r.Host, "127.0.0.1") || strings.HasPrefix(r.Host, "localhost")) {
 		scheme = "http"
 	}
+	baseShort := fmt.Sprintf("%s://%s/%s", scheme, r.Host, assignedID)
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":      "ok",
-		"slug":        slug,
-		"short_r":     fmt.Sprintf("%s://%s/%s-r", scheme, r.Host, slug),
-		"short_s":     fmt.Sprintf("%s://%s/%s-s", scheme, r.Host, slug),
+		"server_id":   assignedID,
+		"base_short":  baseShort,
+		"renew_token": renewToken,
 		"target":      target,
 		"ttl_seconds": ttl,
 	})
@@ -288,11 +296,15 @@ func handleGatewayDelete(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	slug := strings.TrimSpace(strings.ToLower(r.PathValue("slug")))
-	slug = strings.TrimSuffix(strings.TrimSuffix(slug, "-r"), "-s")
-	if slug != "" {
+	serverID := strings.TrimSpace(strings.ToLower(r.PathValue("slug")))
+	token := strings.TrimSpace(r.Header.Get("X-Renew-Token"))
+	if serverID != "" && serverID != "0" {
 		integratedGW.Lock()
-		delete(integratedGW.routes, slug)
+		if existing, ok := integratedGW.routes[serverID]; ok {
+			if existing.RenewToken == "" || existing.RenewToken == token {
+				delete(integratedGW.routes, serverID)
+			}
+		}
 		integratedGW.Unlock()
 	}
 	w.Header().Set("Content-Type", "application/json")

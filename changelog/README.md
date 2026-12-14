@@ -9,7 +9,8 @@ Mọi file được đặt tên theo quy chuẩn sắp xếp thời gian tự nh
 ## Danh Mục Changelog Theo Phiên Bản:
 
 ### 🖥️ Giai Đoạn 9: Host Control Panel & App Window UI (v0.9.x)
-* [32-v0.9.0 - Host Control Panel & App Window UI](32-v0.9.0-host-control-panel-app-ui.md) - *(2026-12-14)* 🚀 **Mới nhất**
+* [33-v0.9.1 - Zero-Console App, Integrated Gateway & UX Hardening](33-v0.9.1-zero-console-gui-integrated-gateway-and-hardening.md) - *(2026-12-15)* 🚀 **Mới nhất**
+* [32-v0.9.0 - Host Control Panel & App Window UI](32-v0.9.0-host-control-panel-app-ui.md) - *(2026-12-14)*
 
 ### 🚀 Giai Đoạn 8: Terminal-Native Pipe & Tinh Khiết Hóa Codebase (v0.8.x)
 * [31-v0.8.3 - Hỗ Trợ Luồng Nghịch (Guest TX → Host RX) & Shortlink Uplink](31-v0.8.3-reverse-flow-uplink-and-guest-tx-shortlink.md) - *(2026-11-19)*
