@@ -64,15 +64,10 @@
                 <div class="aio-room-group">
                     <span>Phòng: <strong>/</strong></span>
                     <input id="simpleRoomInput" class="aio-room-input" value="" placeholder="mã phòng" autocomplete="off" />
-                    <button id="btnSimpleSend" class="btn-black" type="button" style="padding:5px 12px;">📤 GỬI</button>
-                    <button id="btnSimpleRecv" class="btn-white" type="button" style="padding:5px 12px;">📥 NHẬN</button>
+                    <button id="btnSimpleSend" class="btn-black" type="button" style="padding:4px 12px;">📤 GỬI</button>
+                    <button id="btnSimpleRecv" class="btn-white" type="button" style="padding:4px 12px;">📥 NHẬN</button>
                 </div>
-                <div id="workspaceShareBox" class="aio-share-group">
-                    <span class="host-muted" id="workspaceShareLabel">LINK:</span>
-                    <code id="workspaceShareUrl" class="aio-share-url">-</code>
-                    <button id="btnWorkspaceShorten" class="btn-white" type="button" style="display:none; padding:4px 8px;" title="Đăng ký link rút gọn wd.io.vn cho cả chiều Gửi (-s) và Nhận (-r) của phòng này">⚡ RÚT GỌN</button>
-                    <button class="btn-black copy-btn" data-target="workspaceShareUrl" type="button" style="padding:4px 10px;">SAO CHÉP</button>
-                </div>
+                <span id="workspaceNetHint" class="host-muted" style="font-size:11px;"></span>
             </div>
 
             <div id="workspaceErrorBox" class="host-error" style="display:none;"></div>

@@ -67,37 +67,25 @@
     }
 
     function updateShareBar() {
-        const slug = ($("simpleRoomInput").value || defaultRoomSlug).trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || defaultRoomSlug;
-        const suffix = activeRole === "s" ? "r" : "s";
-        const btnShorten = $("btnWorkspaceShorten");
+        const hint = $("workspaceNetHint");
+        if (!hint) return;
         if (workspaceMode === "internet" && currentSnap && currentSnap.public_url) {
-            const cached = shortlinksBySlug[slug];
-            const url = cached
-                ? (suffix === "r" ? cached.short_r : cached.short_s)
-                : `${currentSnap.public_url}/${slug}-${suffix}`;
-            $("workspaceShareLabel").textContent = activeRole === "s" ? "LINK CHO BÊN NHẬN:" : "LINK CHO BÊN GỬI:";
-            $("workspaceShareUrl").textContent = url;
-            $("workspaceShareBox").style.display = "flex";
-            if (btnShorten) {
-                btnShorten.style.display = "inline-block";
-                btnShorten.textContent = cached ? "✓ ĐÃ RÚT GỌN" : "⚡ RÚT GỌN";
-                btnShorten.disabled = !!cached;
-            }
+            hint.textContent = "Đang mở Internet (Cloudflare Tunnel)";
         } else if (workspaceMode === "local" && currentSnap) {
-            const base = currentSnap.lan_url || currentSnap.local_url || "http://127.0.0.1:8080";
-            $("workspaceShareLabel").textContent = activeRole === "s" ? "NỘI BỘ (NHẬN):" : "NỘI BỘ (GỬI):";
-            $("workspaceShareUrl").textContent = `${base}/${slug}-${suffix}`;
-            $("workspaceShareBox").style.display = "flex";
-            if (btnShorten) btnShorten.style.display = "none";
+            hint.textContent = `Nội bộ LAN: ${currentSnap.lan_url || currentSnap.local_url || "http://127.0.0.1:8080"}`;
         } else {
-            $("workspaceShareBox").style.display = "none";
-            if (btnShorten) btnShorten.style.display = "none";
+            hint.textContent = "";
         }
     }
 
     function enterWorkspace(mode) {
         workspaceMode = mode;
         showScreen("workspace");
+        if (workspaceMode === "internet") {
+            $("hostModeBadge").textContent = (currentSnap && currentSnap.running) ? "🌐 INTERNET" : "🌐 ĐANG KẾT NỐI...";
+        } else {
+            $("hostModeBadge").textContent = "🏠 NỘI BỘ";
+        }
         const curSrc = $("aioFrame").getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
             const initialSlug = (mode === "internet" && currentSnap && currentSnap.short_slug)
@@ -312,34 +300,6 @@
         if (e.key === "Enter") loadInWorkspace($("simpleRoomInput").value, activeRole);
     });
     $("simpleRoomInput").addEventListener("input", updateShareBar);
-
-    $("btnWorkspaceShorten").addEventListener("click", async () => {
-        const slug = ($("simpleRoomInput").value || defaultRoomSlug).trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || defaultRoomSlug;
-        const btn = $("btnWorkspaceShorten");
-        btn.textContent = "ĐANG TẠO...";
-        btn.disabled = true;
-        try {
-            const res = await fetch("/api/shorten", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ slug })
-            });
-            const data = await res.json();
-            if (data && !data.fallback && (data.short_r || data.short_s)) {
-                shortlinksBySlug[slug] = { short_r: data.short_r, short_s: data.short_s };
-                updateShareBar();
-                showToast(`[✓ ĐÃ TẠO SHORTLINK CHO /${slug} (-s & -r)]`);
-            } else {
-                btn.textContent = "⚡ RÚT GỌN";
-                btn.disabled = false;
-                showToast("[KHÔNG THỂ TẠO SHORTLINK]");
-            }
-        } catch (_) {
-            btn.textContent = "⚡ RÚT GỌN";
-            btn.disabled = false;
-            showToast("[LỖI KẾT NỐI SHORTLINK GATEWAY]");
-        }
-    });
 
     $("btnRefreshRooms").addEventListener("click", refreshRooms);
 

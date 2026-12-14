@@ -1061,13 +1061,22 @@ body.embed-mode code {
     gap: 10px;
 }
 
-/* EMBED MODE INSIDE APP IFRAME (COMPACT STATUS BAR, NO DUPLICATE LOGO/FOOTER) */
+/* EMBED MODE INSIDE APP IFRAME (COMPACT STATUS BAR, FULL-HEIGHT FIT, NO TOOLTIP OVERLAP) */
 body.embed-mode {
-    overflow-y: auto;
+    overflow: hidden;
 }
 body.embed-mode .logo,
-body.embed-mode .app-footer {
+body.embed-mode .app-footer,
+body.embed-mode #shortenTooltip {
     display: none !important;
+}
+body.embed-mode .wrap {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    min-height: 100vh;
+    padding: 6px 8px;
+    gap: 6px;
 }
 body.embed-mode .app-header {
     padding: 0 0 4px 0;
@@ -1075,20 +1084,32 @@ body.embed-mode .app-header {
 body.embed-mode .header-divider {
     border-bottom-width: 1px;
     margin-top: 0;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
-body.embed-mode .wrap {
-    width: 100%;
-    max-width: none;
-    min-height: 100vh;
-    padding: 8px 10px;
-    gap: 8px;
-}
+body.embed-mode main,
 body.embed-mode .workspace {
-    gap: 8px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
-body.embed-mode textarea {
-    min-height: 210px;
+body.embed-mode .payload-frame {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+body.embed-mode .form-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+body.embed-mode #senderTextarea,
+body.embed-mode #recvTextDisplay {
+    flex: 1;
+    min-height: 120px;
 }
 
 .rx-uplink-tab {
