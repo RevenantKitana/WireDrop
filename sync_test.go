@@ -1506,6 +1506,39 @@ func TestHostPanelRoomsAndConfig(t *testing.T) {
 	}
 }
 
+func TestHealthWireDropFingerprint(t *testing.T) {
+	handler := createHandler()
+	ts := httptest.NewServer(handler)
+	defer ts.Close()
+
+	// 1. Probe text chuẩn
+	resText, err := http.Get(ts.URL + "/health")
+	if err != nil {
+		t.Fatalf("Lỗi gọi /health: %v", err)
+	}
+	resText.Body.Close()
+	if resText.Header.Get("X-WireDrop-Service") != "wiredrop" {
+		t.Errorf("Thiếu header X-WireDrop-Service=wiredrop")
+	}
+
+	// 2. Probe JSON kèm nonce từ Shortlink Gateway
+	nonce := "test-nonce-9988"
+	resJSON, err := http.Get(ts.URL + "/health?format=json&probe=" + nonce)
+	if err != nil {
+		t.Fatalf("Lỗi gọi /health?format=json: %v", err)
+	}
+	defer resJSON.Body.Close()
+
+	var payload map[string]string
+	if err := json.NewDecoder(resJSON.Body).Decode(&payload); err != nil {
+		t.Fatalf("Lỗi parse JSON /health: %v", err)
+	}
+	if payload["service"] != "wiredrop" || payload["nonce"] != nonce {
+		t.Errorf("Fingerprint /health không khớp: %+v", payload)
+	}
+}
+
+
 
 
 

@@ -1,6 +1,9 @@
 // WireDrop Minimalist Unified Form Client Logic
 (function () {
     const $ = id => document.getElementById(id);
+    if (new URLSearchParams(window.location.search).get("embed") === "1") {
+        document.body.classList.add("embed-mode");
+    }
     function generateSlug(len = 4) {
         const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
         let res = "";

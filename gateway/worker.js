@@ -40,9 +40,12 @@ export default {
     if (request.method === "DELETE" && path.startsWith("register/")) {
       const slugToDelete = path.slice("register/".length).toLowerCase();
       if (env.WIREDROP_KV && slugToDelete) {
-        await env.WIREDROP_KV.delete(slugToDelete);
-        await env.WIREDROP_KV.delete(`${slugToDelete}-s`);
-        await env.WIREDROP_KV.delete(`${slugToDelete}-r`);
+        await Promise.all([
+          env.WIREDROP_KV.delete(slugToDelete),
+          env.WIREDROP_KV.delete(`${slugToDelete}-s`),
+          env.WIREDROP_KV.delete(`${slugToDelete}-r`),
+          env.WIREDROP_KV.delete(`meta:${slugToDelete}`),
+        ]);
       }
       return new Response(JSON.stringify({ status: "deleted" }), {
         headers: { "Content-Type": "application/json" },
@@ -82,6 +85,20 @@ async function handleRegister(request, env, workerUrl) {
   const slug = (body.slug || "").trim().toLowerCase();
   let target = (body.target || "").trim();
 
+  // BẢO VỆ 0: Rate-limit nhẹ theo IP (tối đa 20 lần đăng ký / 10 phút)
+  const clientIP = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (clientIP !== "unknown") {
+    const rlKey = `rl:${clientIP}`;
+    const rlCount = parseInt((await env.WIREDROP_KV.get(rlKey)) || "0", 10);
+    if (rlCount >= 20) {
+      return new Response(
+        JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    await env.WIREDROP_KV.put(rlKey, String(rlCount + 1), { expirationTtl: 600 });
+  }
+
   // BẢO VỆ 1: Kiểm tra định dạng mã phòng
   if (!slug || !VALID_SLUG_REGEX.test(slug)) {
     return new Response(JSON.stringify({ error: "Invalid slug format (2-16 alphanumeric characters)" }), {
@@ -103,17 +120,35 @@ async function handleRegister(request, env, workerUrl) {
     );
   }
 
-  // BẢO VỆ 3: Active Probe Verification - Kiểm tra đường hầm có online thật không
+  // BẢO VỆ 3: Active WireDrop Fingerprint Verification (Chống gắn web lạ/phishing lên shortlink)
+  const probeNonce = crypto.randomUUID();
   try {
-    const probeRes = await fetch(target, {
-      method: "HEAD",
+    const probeRes = await fetch(`${target}/health?probe=${encodeURIComponent(probeNonce)}&format=json`, {
+      method: "GET",
       signal: AbortSignal.timeout(2500),
     });
-    // Nếu target không phản hồi hoặc trả về lỗi máy chủ mạng (502, 504)
-    if (probeRes.status >= 500) {
+    if (probeRes.status !== 200) {
       return new Response(
         JSON.stringify({ error: `Target tunnel returned HTTP ${probeRes.status}` }),
         { status: 502, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    const svcHeader = (probeRes.headers.get("X-WireDrop-Service") || "").toLowerCase();
+    let healthBody = null;
+    try {
+      healthBody = await probeRes.json();
+    } catch (_) {
+      healthBody = null;
+    }
+    if (
+      svcHeader !== "wiredrop" ||
+      !healthBody ||
+      healthBody.service !== "wiredrop" ||
+      healthBody.nonce !== probeNonce
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: Target is not a verified WireDrop instance." }),
+        { status: 403, headers: { "Content-Type": "application/json" } }
       );
     }
   } catch (err) {
@@ -121,6 +156,30 @@ async function handleRegister(request, env, workerUrl) {
       JSON.stringify({ error: `Probe verification failed: ${err.message}` }),
       { status: 400, headers: { "Content-Type": "application/json" } }
     );
+  }
+
+  // BẢO VỆ 4: Chống cướp slug của tunnel khác đang hoạt động
+  const existingMetaRaw = await env.WIREDROP_KV.get(`meta:${slug}`);
+  if (existingMetaRaw) {
+    try {
+      const existingMeta = JSON.parse(existingMetaRaw);
+      if (existingMeta.target && existingMeta.target !== target) {
+        try {
+          const aliveCheck = await fetch(`${existingMeta.target}/health`, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(1500),
+          });
+          if (aliveCheck.status === 200) {
+            return new Response(
+              JSON.stringify({ error: "Conflict: Slug is currently held by another active WireDrop tunnel." }),
+              { status: 409, headers: { "Content-Type": "application/json" } }
+            );
+          }
+        } catch (_) {
+          // Tunnel cũ đã offline -> cho phép đăng ký mới
+        }
+      }
+    } catch (_) {}
   }
 
   const ttl = body.ttl && Number.isInteger(body.ttl) && body.ttl > 60 && body.ttl <= 7200
@@ -133,6 +192,7 @@ async function handleRegister(request, env, workerUrl) {
     env.WIREDROP_KV.put(slug, `${cleanTarget}/${slug}-r`, { expirationTtl: ttl }),
     env.WIREDROP_KV.put(`${slug}-r`, `${cleanTarget}/${slug}-r`, { expirationTtl: ttl }),
     env.WIREDROP_KV.put(`${slug}-s`, `${cleanTarget}/${slug}-s`, { expirationTtl: ttl }),
+    env.WIREDROP_KV.put(`meta:${slug}`, JSON.stringify({ target: cleanTarget }), { expirationTtl: ttl }),
   ]);
 
   const host = workerUrl.host;

@@ -912,6 +912,18 @@ func handleRoomAck(w http.ResponseWriter, r *http.Request) {
 
 // handleHealth kiểm tra tình trạng sống của server
 func handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-WireDrop-Service", "wiredrop")
+	w.Header().Set("X-WireDrop-Version", Version)
+	if r.URL.Query().Get("format") == "json" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status":  "ok",
+			"service": "wiredrop",
+			"version": Version,
+			"nonce":   r.URL.Query().Get("probe"),
+		})
+		return
+	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte("OK\n"))
 }

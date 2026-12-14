@@ -23,8 +23,6 @@ import (
 // EnvConfig lưu cấu hình đọc từ file .env
 type EnvConfig struct {
 	Port             string `json:"port"`
-	CloudflareToken  string `json:"cloudflare_token"`
-	CustomDomain     string `json:"custom_domain"`
 	TunnelProtocol   string `json:"tunnel_protocol"`
 	ShortlinkGateway string `json:"shortlink_gateway"`
 	RoomTTLMinutes   int    `json:"room_ttl_minutes"`
@@ -64,10 +62,6 @@ func loadEnvFile(dir string) EnvConfig {
 						if val != "" {
 							cfg.Port = val
 						}
-					case "CLOUDFLARE_TUNNEL_TOKEN":
-						cfg.CloudflareToken = val
-					case "CUSTOM_DOMAIN":
-						cfg.CustomDomain = val
 					case "TUNNEL_PROTOCOL":
 						if val != "" {
 							cfg.TunnelProtocol = strings.ToLower(val)
@@ -102,8 +96,8 @@ func saveEnvFile(dir string, cfg EnvConfig) error {
 	if ttlMins <= 0 {
 		ttlMins = 120
 	}
-	content := fmt.Sprintf("# WireDrop FastHosting Configuration\nPORT=%s\nCLOUDFLARE_TUNNEL_TOKEN=%s\nCUSTOM_DOMAIN=%s\nTUNNEL_PROTOCOL=%s\nSHORTLINK_GATEWAY=%s\nROOM_TTL_MINUTES=%d\n",
-		cfg.Port, cfg.CloudflareToken, cfg.CustomDomain, proto, gw, ttlMins)
+	content := fmt.Sprintf("# WireDrop FastHosting Configuration\nPORT=%s\nTUNNEL_PROTOCOL=%s\nSHORTLINK_GATEWAY=%s\nROOM_TTL_MINUTES=%d\n",
+		cfg.Port, proto, gw, ttlMins)
 	return os.WriteFile(p, []byte(content), 0644)
 }
 
@@ -249,42 +243,6 @@ func findOrDownloadCloudflared(exeDir string) (string, error) {
 	return targetPath, nil
 }
 
-// setupCustomDomainEnvInteractive hỗ trợ cấu hình token domain qua terminal
-func setupCustomDomainEnvInteractive(exeDir string, cfg *EnvConfig) bool {
-	reader := bufio.NewReader(os.Stdin)
-	fmt.Println()
-	fmt.Println("================================================================")
-	fmt.Println("        THIET LAP DOMAIN CA NHAN VOI CLOUDFLARE TUNNEL          ")
-	fmt.Println("================================================================")
-	fmt.Println("De dung Domain rieng co dinh, ban can Token tu Cloudflare Dashboard:")
-	fmt.Println(" 1. Mo: https://dash.cloudflare.com/ > Zero Trust > Networks > Tunnels")
-	fmt.Println(" 2. Bam Add a tunnel > Chon Cloudflared > Copy chuoi TOKEN.")
-	fmt.Printf(" 3. Tai tab Public Hostname, tro subdomain ve: http://localhost:%s\n", cfg.Port)
-	fmt.Println("----------------------------------------------------------------")
-
-	fmt.Print(">> Dan Cloudflare Tunnel Token cua ban (eyJh...): ")
-	token, _ := reader.ReadString('\n')
-	token = strings.TrimSpace(token)
-	if token == "" {
-		fmt.Println("[!] Token khong duoc de trong. Huy thao tac.")
-		return false
-	}
-
-	fmt.Print(">> Nhap ten domain ca nhan cua ban (vi du: wire.yourdomain.com): ")
-	domain, _ := reader.ReadString('\n')
-	domain = strings.TrimSpace(domain)
-
-	cfg.CloudflareToken = token
-	cfg.CustomDomain = domain
-
-	if err := saveEnvFile(exeDir, *cfg); err != nil {
-		fmt.Printf("[!] Khong the luu .env: %v\n", err)
-	} else {
-		fmt.Println("[OK] Da luu cau hinh vao .env thanh cong!")
-	}
-	return true
-}
-
 // runPortableHost điều phối toàn bộ trải nghiệm FastHost Portable độc lập
 func runPortableHost() {
 	exePath, _ := os.Executable()
@@ -304,12 +262,8 @@ func runPortableHost() {
 				mode = "1"
 				break
 			}
-			if arg == "2" || arg == "--custom" {
+			if arg == "2" || arg == "3" || arg == "--local" {
 				mode = "2"
-				break
-			}
-			if arg == "3" || arg == "--local" {
-				mode = "3"
 				break
 			}
 		}
@@ -317,25 +271,15 @@ func runPortableHost() {
 
 	// Nếu chưa có cờ, hiển thị Menu tương tác
 	if mode == "" {
-		labelCustom := "Domain ca nhan (Chua cau hinh)"
-		if cfg.CloudflareToken != "" {
-			if cfg.CustomDomain != "" {
-				labelCustom = fmt.Sprintf("Domain ca nhan (%s)", cfg.CustomDomain)
-			} else {
-				labelCustom = "Domain ca nhan (Da cau hinh Token)"
-			}
-		}
-
 		fmt.Println()
 		fmt.Println("================================================================")
 		fmt.Printf("     ⚡ WIREDROP %s - LAUNCHER & CLOUDFLARE TUNNEL      \n", Version)
 		fmt.Println("================================================================")
-		fmt.Println(" [1] Domain ngau nhien (Quick Tunnel - Mac dinh)")
-		fmt.Printf(" [2] %s\n", labelCustom)
-		fmt.Println(" [3] Chi chay cuc bo (Local Only - Khong mo Internet)")
+		fmt.Println(" [1] Truyen ra Internet (Cloudflare Quick Tunnel)")
+		fmt.Println(" [2] Truyen noi bo (Local / LAN - Khong mo Internet)")
 		fmt.Println(" [0] Thoat")
 		fmt.Println("----------------------------------------------------------------")
-		fmt.Print("Lua chon cua ban [1/2/3/0] (Mac dinh: 1): ")
+		fmt.Print("Lua chon cua ban [1/2/0] (Mac dinh: 1): ")
 
 		reader := bufio.NewReader(os.Stdin)
 		input, _ := reader.ReadString('\n')
@@ -350,18 +294,9 @@ func runPortableHost() {
 	case "0":
 		fmt.Println("Tam biet!")
 		return
-	case "3":
-		// Chạy local thuần túy
+	case "2":
 		runLocalServerOnly(cfg.Port)
 		return
-	case "2":
-		if cfg.CloudflareToken == "" {
-			if !setupCustomDomainEnvInteractive(exeDir, &cfg) {
-				pauseOnExit()
-				return
-			}
-		}
-		runTunnelFlow(exeDir, cfg, false, false)
 	case "1":
 		fallthrough
 	default:
@@ -422,13 +357,8 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 	if proto == "" {
 		proto = "http2"
 	}
-	if isQuick {
-		fmt.Printf("[*] Dang mo duong ham Cloudflare Quick Tunnel (protocol: %s)...\n", proto)
-		cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "--url", "http://127.0.0.1:"+cfg.Port)
-	} else {
-		fmt.Printf("[*] Dang ket noi Cloudflare Named Tunnel theo Token (protocol: %s)...\n", proto)
-		cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "run", "--token", cfg.CloudflareToken)
-	}
+	fmt.Printf("[*] Dang mo duong ham Cloudflare Quick Tunnel (protocol: %s)...\n", proto)
+	cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "--url", "http://127.0.0.1:"+cfg.Port)
 	hideChildWindow(cfCmd)
 
 	// Đọc cả stdout và stderr của cloudflared qua io.Pipe để lấy URL (bất kể phiên bản cloudflared ghi vào kênh nào)
@@ -518,13 +448,6 @@ func runTunnelFlow(exeDir string, cfg EnvConfig, isQuick bool, useShortlink bool
 				_ = srv.Close()
 				return
 			}
-		}
-	} else {
-		// Custom Domain
-		if cfg.CustomDomain != "" {
-			activeURL = "https://" + cfg.CustomDomain
-		} else {
-			activeURL = "https://<your-custom-domain>"
 		}
 	}
 

@@ -67,9 +67,10 @@ func requireLocalhost(next http.HandlerFunc) http.HandlerFunc {
 // HostStatusSnapshot là trạng thái tổng thể của Server/Tunnel trả về cho UI
 type HostStatusSnapshot struct {
 	Version          string    `json:"version"`
-	Mode             string    `json:"mode"` // "local", "starting", "quick", "custom", "error"
+	Mode             string    `json:"mode"` // "local", "starting", "quick", "error"
 	Running          bool      `json:"running"`
 	LocalURL         string    `json:"local_url"`
+	LanURL           string    `json:"lan_url"`
 	PublicURL        string    `json:"public_url"`
 	ShortR           string    `json:"short_r"`
 	ShortS           string    `json:"short_s"`
@@ -204,11 +205,13 @@ func (hc *HostController) Snapshot() HostStatusSnapshot {
 	installed, targetPath := checkGlobalInstalled()
 	rooms := globalRooms.ListRooms()
 
+	lanIP := getLocalOutboundIP()
 	return HostStatusSnapshot{
 		Version:          Version,
 		Mode:             mode,
 		Running:          running,
 		LocalURL:         "http://127.0.0.1:" + cfg.Port,
+		LanURL:           "http://" + lanIP + ":" + cfg.Port,
 		PublicURL:        pub,
 		ShortR:           sr,
 		ShortS:           ss,
@@ -283,7 +286,7 @@ func (hc *HostController) StopTunnel() {
 	hc.BroadcastStatus()
 }
 
-// StartTunnel khởi chạy Quick Tunnel hoặc Custom Domain Tunnel ở chế độ nền
+// StartTunnel khởi chạy Cloudflare Quick Tunnel ở chế độ nền
 func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 	if mode == "local" {
 		hc.StopTunnel()
@@ -297,10 +300,6 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 	cfg := hc.cfg
 	hc.RUnlock()
 
-	if mode == "custom" && strings.TrimSpace(cfg.CloudflareToken) == "" {
-		return fmt.Errorf("chưa cấu hình CLOUDFLARE_TUNNEL_TOKEN trong .env")
-	}
-
 	hc.Lock()
 	hc.mode = "starting"
 	hc.lastError = ""
@@ -310,7 +309,7 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 	hc.BroadcastStatus()
 
 	go func() {
-		hc.AppendLog(fmt.Sprintf("Chuẩn bị cloudflared (%s)...", mode))
+		hc.AppendLog("Chuẩn bị cloudflared (Quick Tunnel)...")
 		cfBin, err := findOrDownloadCloudflared(exeDir)
 		if err != nil {
 			hc.Lock()
@@ -328,13 +327,8 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 			proto = "http2"
 		}
 
-		var cfCmd *exec.Cmd
-		isQuick := mode == "quick"
-		if isQuick {
-			cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "--url", "http://127.0.0.1:"+cfg.Port)
-		} else {
-			cfCmd = exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "run", "--token", cfg.CloudflareToken)
-		}
+		isQuick := true
+		cfCmd := exec.Command(cfBin, "tunnel", "--no-autoupdate", "--protocol", proto, "--url", "http://127.0.0.1:"+cfg.Port)
 		hideChildWindow(cfCmd)
 
 		pr, pw := io.Pipe()
@@ -434,12 +428,6 @@ func (hc *HostController) StartTunnel(mode string, useShortlink bool) error {
 				hc.AppendLog("Timeout 35s chờ URL Quick Tunnel.")
 				hc.BroadcastStatus()
 				return
-			}
-		} else {
-			if cfg.CustomDomain != "" {
-				activeURL = "https://" + strings.TrimPrefix(strings.TrimPrefix(cfg.CustomDomain, "https://"), "http://")
-			} else {
-				activeURL = "https://<custom-domain>"
 			}
 		}
 
@@ -552,7 +540,7 @@ func openAppWindow(targetURL string) error {
 			continue
 		}
 		if _, err := os.Stat(exe); err == nil {
-			cmd := exec.Command(exe, appFlag, "--window-size=1120,760")
+			cmd := exec.Command(exe, appFlag, "--window-size=900,640")
 			if err := cmd.Start(); err == nil {
 				return nil
 			}
@@ -724,8 +712,6 @@ func handleHostConfig(w http.ResponseWriter, r *http.Request) {
 		req.TunnelProtocol = "http2"
 	}
 	req.Port = strconv.Itoa(portNum)
-	req.CustomDomain = strings.TrimSpace(req.CustomDomain)
-	req.CloudflareToken = strings.TrimSpace(req.CloudflareToken)
 	req.ShortlinkGateway = strings.TrimSpace(req.ShortlinkGateway)
 	if req.ShortlinkGateway == "" {
 		req.ShortlinkGateway = "https://s.wd.io.vn"

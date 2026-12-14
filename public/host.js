@@ -30,22 +30,21 @@
         box.scrollTop = box.scrollHeight;
     }
 
-    function switchTab(targetId) {
-        document.querySelectorAll(".host-tab").forEach((b) => {
-            b.classList.toggle("active", b.dataset.tab === targetId);
-        });
-        document.querySelectorAll(".host-tab-pane").forEach((p) => {
-            p.style.display = p.id === targetId ? "flex" : "none";
-        });
-    }
-
-    document.querySelectorAll(".host-tab").forEach((btn) => {
-        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-    });
-
     let currentSnap = null;
     let configLoadedOnce = false;
+    let activeScreen = "launcher"; // "launcher", "workspace", "settings"
+    let workspaceMode = "local";   // "local" or "internet"
     let activeRole = "s";
+    let pendingAutoEnterInternet = false;
+    let prevScreenBeforeSettings = "launcher";
+
+    function showScreen(name) {
+        activeScreen = name;
+        $("launcherScreen").style.display = name === "launcher" ? "flex" : "none";
+        $("workspaceScreen").style.display = name === "workspace" ? "flex" : "none";
+        $("settingsScreen").style.display = name === "settings" ? "flex" : "none";
+        $("btnBackLauncher").style.display = name === "workspace" ? "inline-block" : "none";
+    }
 
     function loadInWorkspace(slug, role) {
         slug = (slug || "").trim().toLowerCase().replace(/[^a-z0-9\-]/g, "");
@@ -54,88 +53,86 @@
         $("simpleRoomInput").value = slug;
         $("btnSimpleSend").className = role === "s" ? "btn-black" : "btn-white";
         $("btnSimpleRecv").className = role === "r" ? "btn-black" : "btn-white";
-        $("aioFrame").src = `/${slug}-${role}`;
-        switchTab("tabHome");
-        updateSharePreview();
+        $("aioFrame").src = `/${slug}-${role}?embed=1`;
+        updateShareBar();
     }
 
-    function updateSharePreview() {
+    function updateShareBar() {
         const slug = ($("simpleRoomInput").value || "88").trim().toLowerCase().replace(/[^a-z0-9\-]/g, "") || "88";
-        if (currentSnap && currentSnap.public_url) {
+        const suffix = activeRole === "s" ? "r" : "s";
+        if (workspaceMode === "internet" && currentSnap && currentSnap.public_url) {
             const base = currentSnap.short_r ? currentSnap.short_r.replace(/\/[^/]+$/, "") : currentSnap.public_url;
-            const suffix = activeRole === "s" ? "r" : "s";
-            $("simpleShareUrl").textContent = `${base}/${slug}-${suffix}`;
-            $("simpleShareBox").style.display = "flex";
+            $("workspaceShareLabel").textContent = activeRole === "s" ? "LINK NHẬN:" : "LINK GỬI:";
+            $("workspaceShareUrl").textContent = `${base}/${slug}-${suffix}`;
+            $("workspaceShareBox").style.display = "flex";
+        } else if (workspaceMode === "local" && currentSnap) {
+            const base = currentSnap.lan_url || currentSnap.local_url || "http://127.0.0.1:8080";
+            $("workspaceShareLabel").textContent = "LINK NỘI BỘ:";
+            $("workspaceShareUrl").textContent = `${base}/${slug}-${suffix}`;
+            $("workspaceShareBox").style.display = "flex";
         } else {
-            $("simpleShareBox").style.display = "none";
+            $("workspaceShareBox").style.display = "none";
+        }
+    }
+
+    function enterWorkspace(mode) {
+        workspaceMode = mode;
+        showScreen("workspace");
+        const curSrc = $("aioFrame").getAttribute("src");
+        if (!curSrc || curSrc === "about:blank") {
+            loadInWorkspace($("simpleRoomInput").value || "88", activeRole);
+        } else {
+            updateShareBar();
         }
     }
 
     function applyStatus(snap) {
         currentSnap = snap;
-        const cnt = snap.active_rooms_count ?? 0;
-        $("roomsCount").textContent = cnt;
-        $("roomsCountTab").textContent = cnt;
+        $("roomsCount").textContent = snap.active_rooms_count ?? 0;
 
-        const modeMap = {
-            local: "NỘI BỘ",
-            starting: "ĐANG BẬT...",
-            quick: "INTERNET ON",
-            custom: "DOMAIN RIÊNG",
-            error: "LỖI"
-        };
-        $("hostModeBadge").textContent = modeMap[snap.mode] || snap.mode.toUpperCase();
-
-        const btnSimpleNet = $("btnSimpleInternet");
-        if (snap.mode === "starting") {
-            btnSimpleNet.textContent = "⏳ ĐANG BẬT...";
-            btnSimpleNet.disabled = true;
-            btnSimpleNet.className = "btn-white";
-        } else if (snap.running) {
-            btnSimpleNet.textContent = "■ TẮT INTERNET";
-            btnSimpleNet.disabled = false;
-            btnSimpleNet.className = "btn-white";
+        if (snap.cloudflared_ready) {
+            $("cfStatusChip").textContent = "✓ Đã có Cloudflare Tunnel sẵn sàng";
+            $("btnChooseInternet").textContent = "▶ VÀO CHẾ ĐỘ INTERNET";
         } else {
-            btnSimpleNet.textContent = "🌐 BẬT INTERNET";
-            btnSimpleNet.disabled = false;
-            btnSimpleNet.className = "btn-black";
+            $("cfStatusChip").textContent = "⬇ Chưa có Cloudflare Tunnel (sẽ tự tải)";
+            $("btnChooseInternet").textContent = "⬇ TẢI CLOUDFLARE & VÀO INTERNET";
+        }
+        if (snap.lan_url) {
+            $("lanStatusChip").textContent = `Địa chỉ LAN: ${snap.lan_url}`;
         }
 
-        updateSharePreview();
-
-        if (snap.last_error) {
-            $("simpleErrorBox").textContent = "[!] " + snap.last_error;
-            $("simpleErrorBox").style.display = "block";
-            $("tunnelErrorBox").textContent = "[!] " + snap.last_error;
-            $("tunnelErrorBox").style.display = "block";
+        if (activeScreen === "launcher") {
+            $("hostModeBadge").textContent = snap.mode === "starting" ? "ĐANG CHUẨN BỊ..." : "CHỌN CHẾ ĐỘ";
+        } else if (workspaceMode === "internet") {
+            $("hostModeBadge").textContent = snap.running ? "🌐 INTERNET" : "🌐 ĐANG KẾT NỐI...";
         } else {
-            $("simpleErrorBox").style.display = "none";
-            $("tunnelErrorBox").style.display = "none";
+            $("hostModeBadge").textContent = "🏠 NỘI BỘ";
         }
 
-        $("tunnelStateText").textContent = snap.running ? "Tunnel đang hoạt động" : (snap.mode === "starting" ? "Đang khởi tạo..." : "Đang chạy nội bộ");
-        $("btnStartTunnel").disabled = snap.mode === "starting";
-        $("btnStopTunnel").disabled = !snap.running && snap.mode !== "starting";
+        // Nếu người dùng vừa bấm "Truyền ra Internet" và Tunnel vừa lên xong -> tự vào cửa sổ tương ứng
+        if (pendingAutoEnterInternet) {
+            if (snap.running && snap.public_url) {
+                pendingAutoEnterInternet = false;
+                $("launcherProgressBox").style.display = "none";
+                $("btnChooseInternet").disabled = false;
+                enterWorkspace("internet");
+            } else if (snap.mode === "error") {
+                pendingAutoEnterInternet = false;
+                $("btnChooseInternet").disabled = false;
+                $("launcherProgressText").textContent = "Không thể kết nối Internet:";
+                $("launcherErrorText").textContent = "[!] " + (snap.last_error || "Lỗi không xác định");
+                $("launcherErrorText").style.display = "block";
+            }
+        }
 
-        $("valLocalUrl").textContent = snap.local_url || "http://127.0.0.1:8080";
-        if (snap.public_url) {
-            $("valPublicUrl").textContent = snap.public_url;
-            $("rowPublicUrl").style.display = "flex";
+        if (snap.last_error && activeScreen === "workspace" && workspaceMode === "internet") {
+            $("workspaceErrorBox").textContent = "[!] " + snap.last_error;
+            $("workspaceErrorBox").style.display = "block";
         } else {
-            $("rowPublicUrl").style.display = "none";
+            $("workspaceErrorBox").style.display = "none";
         }
-        if (snap.short_r) {
-            $("valShortR").textContent = snap.short_r;
-            $("rowShortR").style.display = "flex";
-        } else {
-            $("rowShortR").style.display = "none";
-        }
-        if (snap.short_s) {
-            $("valShortS").textContent = snap.short_s;
-            $("rowShortS").style.display = "flex";
-        } else {
-            $("rowShortS").style.display = "none";
-        }
+
+        updateShareBar();
 
         $("valPathStatus").textContent = snap.path_installed
             ? `Đã cài: ${snap.path_target}`
@@ -143,18 +140,12 @@
         $("btnInstallPath").disabled = !!snap.path_installed;
         $("btnUninstallPath").disabled = !snap.path_installed;
 
-        $("valCfStatus").textContent = snap.cloudflared_ready
-            ? `Sẵn sàng: ${snap.cloudflared_path}`
-            : "Chưa tải (Tự động tải khi bật Tunnel)";
-
         if (!configLoadedOnce && snap.config) {
             configLoadedOnce = true;
             $("cfgPort").value = snap.config.port || "8080";
             $("cfgTTL").value = snap.config.room_ttl_minutes || 120;
             $("cfgProto").value = snap.config.tunnel_protocol || "http2";
             $("cfgGateway").value = snap.config.shortlink_gateway || "https://s.wd.io.vn";
-            $("cfgDomain").value = snap.config.custom_domain || "";
-            $("cfgToken").value = snap.config.cloudflare_token || "";
         }
     }
 
@@ -165,7 +156,6 @@
             const data = await res.json();
             const rooms = data.rooms || [];
             $("roomsCount").textContent = rooms.length;
-            $("roomsCountTab").textContent = rooms.length;
 
             const tbody = $("roomsTableBody");
             if (rooms.length === 0) {
@@ -196,7 +186,10 @@
         } catch (_) {}
     }
 
-    window._openInApp = (slug, role) => loadInWorkspace(slug, role);
+    window._openInApp = (slug, role) => {
+        showScreen("workspace");
+        loadInWorkspace(slug, role);
+    };
 
     window._resetRx = async (slug) => {
         await fetch(`/${encodeURIComponent(slug)}/reset-receiver`, { method: "POST" });
@@ -218,6 +211,67 @@
         appendLog(e.data);
     });
 
+    // OPTION 1: TRUYỀN RA INTERNET
+    $("btnChooseInternet").addEventListener("click", async () => {
+        if (currentSnap && currentSnap.running && currentSnap.public_url) {
+            enterWorkspace("internet");
+            return;
+        }
+        $("btnChooseInternet").disabled = true;
+        pendingAutoEnterInternet = true;
+        $("launcherErrorText").style.display = "none";
+        $("launcherProgressBox").style.display = "flex";
+        $("launcherProgressText").textContent = (currentSnap && currentSnap.cloudflared_ready)
+            ? "⏳ Đang mở kết nối Cloudflare Quick Tunnel & rút gọn link..."
+            : "⏳ Đang tải Cloudflare Tunnel (lần đầu) và kết nối ra Internet...";
+
+        const res = await fetch("/api/host/tunnel/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: "quick", use_shortlink: true })
+        });
+        if (!res.ok) {
+            pendingAutoEnterInternet = false;
+            $("btnChooseInternet").disabled = false;
+            $("launcherErrorText").textContent = "[!] " + await res.text();
+            $("launcherErrorText").style.display = "block";
+        }
+    });
+
+    // OPTION 2: TRUYỀN NỘI BỘ (LAN)
+    $("btnChooseLocal").addEventListener("click", async () => {
+        pendingAutoEnterInternet = false;
+        $("launcherProgressBox").style.display = "none";
+        if (currentSnap && currentSnap.running) {
+            await fetch("/api/host/tunnel/stop", { method: "POST" });
+        }
+        enterWorkspace("local");
+    });
+
+    // ĐỔI CHẾ ĐỘ (QUAY VỀ LAUNCHER)
+    $("btnBackLauncher").addEventListener("click", async () => {
+        pendingAutoEnterInternet = false;
+        if (currentSnap && currentSnap.running) {
+            await fetch("/api/host/tunnel/stop", { method: "POST" });
+        }
+        showScreen("launcher");
+        $("hostModeBadge").textContent = "CHỌN CHẾ ĐỘ";
+    });
+
+    // CÀI ĐẶT
+    $("btnOpenSettings").addEventListener("click", () => {
+        if (activeScreen === "settings") {
+            showScreen(prevScreenBeforeSettings);
+            return;
+        }
+        prevScreenBeforeSettings = activeScreen;
+        refreshRooms();
+        showScreen("settings");
+    });
+    $("btnCloseSettings").addEventListener("click", () => {
+        showScreen(prevScreenBeforeSettings);
+    });
+
     document.querySelectorAll(".copy-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const val = $(btn.dataset.target).textContent.trim();
@@ -231,62 +285,13 @@
         });
     });
 
-    $("btnSimpleInternet").addEventListener("click", async () => {
-        if (currentSnap && currentSnap.running) {
-            await fetch("/api/host/tunnel/stop", { method: "POST" });
-            showToast("[ĐÃ TẮT INTERNET]");
-            return;
-        }
-        const res = await fetch("/api/host/tunnel/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "quick", use_shortlink: true })
-        });
-        if (!res.ok) {
-            showToast("[LỖI] " + await res.text());
-            return;
-        }
-        showToast("[ĐANG BẬT INTERNET...]");
-    });
-
     $("btnSimpleSend").addEventListener("click", () => loadInWorkspace($("simpleRoomInput").value, "s"));
     $("btnSimpleRecv").addEventListener("click", () => loadInWorkspace($("simpleRoomInput").value, "r"));
     $("simpleRoomInput").addEventListener("keydown", (e) => {
         if (e.key === "Enter") loadInWorkspace($("simpleRoomInput").value, activeRole);
     });
 
-    $("btnStartTunnel").addEventListener("click", async () => {
-        const mode = document.querySelector('input[name="tunnelMode"]:checked').value;
-        const useShortlink = $("chkShortlink").checked;
-        const res = await fetch("/api/host/tunnel/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode, use_shortlink: useShortlink })
-        });
-        if (!res.ok) {
-            showToast("[LỖI] " + await res.text());
-            return;
-        }
-        showToast(`[ĐANG KHỞI CHẠY ${mode.toUpperCase()}]`);
-    });
-
-    $("btnStopTunnel").addEventListener("click", async () => {
-        await fetch("/api/host/tunnel/stop", { method: "POST" });
-        showToast("[ĐÃ DỪNG TUNNEL]");
-    });
-
     $("btnRefreshRooms").addEventListener("click", refreshRooms);
-
-    $("btnToggleToken").addEventListener("click", () => {
-        const inp = $("cfgToken");
-        if (inp.type === "password") {
-            inp.type = "text";
-            $("btnToggleToken").textContent = "ẨN";
-        } else {
-            inp.type = "password";
-            $("btnToggleToken").textContent = "HIỆN";
-        }
-    });
 
     $("configForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -294,9 +299,7 @@
             port: $("cfgPort").value.trim(),
             room_ttl_minutes: parseInt($("cfgTTL").value, 10) || 120,
             tunnel_protocol: $("cfgProto").value,
-            shortlink_gateway: $("cfgGateway").value.trim(),
-            custom_domain: $("cfgDomain").value.trim(),
-            cloudflare_token: $("cfgToken").value.trim()
+            shortlink_gateway: $("cfgGateway").value.trim()
         };
         const res = await fetch("/api/host/config", {
             method: "POST",
@@ -322,11 +325,6 @@
         const res = await fetch("/api/host/uninstall", { method: "POST" });
         if (!res.ok) { showToast("[LỖI] " + await res.text()); return; }
         showToast("[ĐÃ GỠ KHỎI PATH]");
-    });
-
-    $("btnCheckCf").addEventListener("click", async () => {
-        await fetch("/api/host/cloudflared", { method: "POST" });
-        showToast("[ĐANG KIỂM TRA / TẢI CLOUDFLARED...]");
     });
 
     $("btnClearLog").addEventListener("click", () => {
