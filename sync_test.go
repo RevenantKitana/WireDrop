@@ -1641,6 +1641,26 @@ func TestRenderFileLimitAndIntegratedGateway(t *testing.T) {
 	if !strings.Contains(string(body0), "hello render") {
 		t.Errorf("Nội dung từ /0/normalroom-r không khớp: %q", string(body0))
 	}
+
+	// 5. Hỗ trợ điều hướng 2 chiều POST /{serverId}/88-s (307 Temporary Redirect giữ nguyên method & body)
+	postReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/"+regData.ServerID+"/88-s", strings.NewReader("payload"))
+	postRedirResp, err := noFollow.Do(postReq)
+	if err != nil {
+		t.Fatalf("Lỗi POST redirect: %v", err)
+	}
+	postRedirResp.Body.Close()
+	if postRedirResp.StatusCode != http.StatusTemporaryRedirect || postRedirResp.Header.Get("Location") != "https://demo-render.trycloudflare.com/88-s" {
+		t.Errorf("Kỳ vọng 307 Redirect sang tunnel/88-s, nhận status=%d, loc=%q", postRedirResp.StatusCode, postRedirResp.Header.Get("Location"))
+	}
+
+	// 6. POST /0/normalroom-s phục vụ trực tiếp trên backend public
+	post0Resp, err := http.Post(ts.URL+"/0/normalroom-s", "text/plain", strings.NewReader("hello render 2"))
+	if err != nil || post0Resp.StatusCode != http.StatusOK {
+		t.Errorf("POST /0/normalroom-s thất bại: err=%v, resp=%v", err, post0Resp)
+	}
+	if post0Resp != nil {
+		post0Resp.Body.Close()
+	}
 }
 
 

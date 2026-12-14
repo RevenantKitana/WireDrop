@@ -11,14 +11,17 @@ mkdir -p dist
 
 export CGO_ENABLED=0
 
-echo "[*] 1/3 Compiling Linux AMD64 (dist/wiredrop-linux-amd64) ..."
+echo "[*] 1/4 Compiling Linux AMD64 (dist/wiredrop-linux-amd64) ..."
 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o dist/wiredrop-linux-amd64 .
 
-echo "[*] 2/3 Compiling Linux ARM64 (dist/wiredrop-linux-arm64) ..."
+echo "[*] 2/4 Compiling Linux ARM64 (dist/wiredrop-linux-arm64) ..."
 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o dist/wiredrop-linux-arm64 .
 
-echo "[*] 3/3 Compiling Windows AMD64 (dist/wiredrop.exe) ..."
-GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/wiredrop.exe .
+echo "[*] 3/4 Compiling Windows AMD64 GUI Zero-Console (dist/wiredrop.exe) ..."
+GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -H=windowsgui" -o dist/wiredrop.exe .
+
+echo "[*] 4/4 Compiling Windows AMD64 CLI (dist/wiredrop-cli.exe) ..."
+GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/wiredrop-cli.exe .
 
 echo ""
 echo "================================================================"

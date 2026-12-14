@@ -182,7 +182,7 @@ func roomDispatcher(w http.ResponseWriter, r *http.Request) {
 
 // serverPrefixDispatcher điều phối đường dẫn 2 tầng /{serverId}/{rest...}
 // - serverId == "0": chính Backend Public (Render)
-// - serverId != "0": 302 Redirect sang side-user-server đã đăng ký
+// - serverId != "0": Redirect sang side-user-server đã đăng ký (302 cho GET, 307 cho POST để giữ nguyên method & body)
 func serverPrefixDispatcher(w http.ResponseWriter, r *http.Request) {
 	sid := strings.ToLower(strings.TrimSpace(r.PathValue("serverId")))
 	rest := strings.TrimPrefix(r.PathValue("rest"), "/")
@@ -203,7 +203,11 @@ func serverPrefixDispatcher(w http.ResponseWriter, r *http.Request) {
 			if r.URL.RawQuery != "" {
 				dest += "?" + r.URL.RawQuery
 			}
-			http.Redirect(w, r, dest, http.StatusFound)
+			status := http.StatusFound
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				status = http.StatusTemporaryRedirect
+			}
+			http.Redirect(w, r, dest, status)
 			return
 		}
 	}
@@ -259,6 +263,7 @@ func createHandler() http.Handler {
 
 	// 4. Điều hướng thống nhất cho /{room} (bao gồm cả *-s và *-r) và /{serverId}/{rest...}
 	mux.HandleFunc("GET /{serverId}/{rest...}", serverPrefixDispatcher)
+	mux.HandleFunc("POST /{serverId}/{rest...}", serverPrefixDispatcher)
 	mux.HandleFunc("GET /{room}", roomDispatcher)
 	mux.HandleFunc("POST /{room}", roomDispatcher)
 

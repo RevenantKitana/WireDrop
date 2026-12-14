@@ -88,7 +88,7 @@
         if (!codeEl) return;
         const txUrl = activeShortTxURL || `${effectiveOrigin}/${slug}-s`;
         if (uplinkOs === "linux") {
-            codeEl.textContent = `curl -s -F "file=@file.bin" ${txUrl}`;
+            codeEl.textContent = `curl -sL -F "file=@file.bin" ${txUrl}`;
         } else if (uplinkOs === "alpine") {
             codeEl.textContent = `wget -qO- --post-file=file.bin ${txUrl}`;
         } else if (uplinkOs === "win") {
