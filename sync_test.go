@@ -1437,7 +1437,7 @@ func TestHostPanelRoomsAndConfig(t *testing.T) {
 	hostCtrl.Init(tmpDir, EnvConfig{
 		Port:             "8080",
 		TunnelProtocol:   "http2",
-		ShortlinkGateway: "https://s.wd.io.vn",
+		ShortlinkGateway: "https://wd.io.vn",
 		RoomTTLMinutes:   120,
 	})
 
@@ -1494,7 +1494,7 @@ func TestHostPanelRoomsAndConfig(t *testing.T) {
 		t.Errorf("Kỳ vọng 400 cho port 99999, nhận %d", badCfgResp.StatusCode)
 	}
 
-	goodCfgResp, err := http.Post(ts.URL+"/api/host/config", "application/json", strings.NewReader(`{"port":"8080","room_ttl_minutes":45,"tunnel_protocol":"http2","shortlink_gateway":"https://s.wd.io.vn"}`))
+	goodCfgResp, err := http.Post(ts.URL+"/api/host/config", "application/json", strings.NewReader(`{"port":"8080","room_ttl_minutes":45,"tunnel_protocol":"http2","shortlink_gateway":"https://wd.io.vn"}`))
 	if err != nil || goodCfgResp.StatusCode != http.StatusOK {
 		t.Fatalf("Lỗi lưu config hợp lệ: %v", err)
 	}

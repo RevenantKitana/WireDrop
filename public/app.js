@@ -1070,7 +1070,7 @@
                     if (data.short_s) activeShortTxURL = data.short_s;
                     updateCheatCode();
                     btnShorten.textContent = "✓ ĐÃ RÚT GỌN";
-                    showToast("[ĐÃ TẠO SHORTLINK s.wd.io.vn]");
+                    showToast("[ĐÃ TẠO SHORTLINK wd.io.vn]");
                 } else {
                     btnShorten.textContent = "⚡ RÚT GỌN";
                     btnShorten.disabled = false;

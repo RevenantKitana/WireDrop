@@ -70,7 +70,7 @@
                 <div id="workspaceShareBox" class="aio-share-group">
                     <span class="host-muted" id="workspaceShareLabel">LINK:</span>
                     <code id="workspaceShareUrl" class="aio-share-url">-</code>
-                    <button id="btnWorkspaceShorten" class="btn-white" type="button" style="display:none; padding:4px 8px;" title="Đăng ký link rút gọn s.wd.io.vn cho cả chiều Gửi (-s) và Nhận (-r) của phòng này">⚡ RÚT GỌN</button>
+                    <button id="btnWorkspaceShorten" class="btn-white" type="button" style="display:none; padding:4px 8px;" title="Đăng ký link rút gọn wd.io.vn cho cả chiều Gửi (-s) và Nhận (-r) của phòng này">⚡ RÚT GỌN</button>
                     <button class="btn-black copy-btn" data-target="workspaceShareUrl" type="button" style="padding:4px 10px;">SAO CHÉP</button>
                 </div>
             </div>
@@ -108,60 +108,23 @@
                 </div>
             </section>
 
-            <div class="host-two-col">
-                <section class="host-card">
-                    <div class="host-card-head">
-                        <strong>CẤU HÌNH SERVER (.ENV)</strong>
+            <section class="host-card">
+                <div class="host-card-head">
+                    <strong>HỆ THỐNG &amp; LIVE LOG</strong>
+                    <button id="btnClearLog" class="btn-tiny" type="button">XÓA LOG</button>
+                </div>
+                <div class="host-sys-item">
+                    <div>
+                        <div><strong>Lệnh toàn cục (Global PATH)</strong></div>
+                        <div id="valPathStatus" class="host-muted">Đang kiểm tra...</div>
                     </div>
-                    <form id="configForm" class="host-form">
-                        <div class="host-form-row">
-                            <div class="host-field">
-                                <label for="cfgPort">PORT (Mở lại app nếu đổi)</label>
-                                <input id="cfgPort" type="text" value="8080" />
-                            </div>
-                            <div class="host-field">
-                                <label for="cfgTTL">ROOM TTL (Phút)</label>
-                                <input id="cfgTTL" type="number" min="1" value="120" />
-                            </div>
-                        </div>
-                        <div class="host-form-row">
-                            <div class="host-field">
-                                <label for="cfgProto">TUNNEL PROTOCOL</label>
-                                <select id="cfgProto">
-                                    <option value="http2">http2 (Khuyên dùng tại VN)</option>
-                                    <option value="quic">quic (UDP)</option>
-                                </select>
-                            </div>
-                            <div class="host-field">
-                                <label for="cfgGateway">SHORTLINK GATEWAY</label>
-                                <input id="cfgGateway" type="text" placeholder="https://s.wd.io.vn hoặc none" />
-                            </div>
-                        </div>
-                        <div class="host-form-actions">
-                            <button id="btnSaveConfig" class="btn-black" type="submit">LƯU CẤU HÌNH .ENV</button>
-                            <span id="cfgNotice" class="host-muted"></span>
-                        </div>
-                    </form>
-                </section>
-
-                <section class="host-card">
-                    <div class="host-card-head">
-                        <strong>HỆ THỐNG & LIVE LOG</strong>
-                        <button id="btnClearLog" class="btn-tiny" type="button">XÓA LOG</button>
+                    <div class="host-btn-group">
+                        <button id="btnInstallPath" class="btn-black" type="button">CÀI PATH</button>
+                        <button id="btnUninstallPath" class="btn-white" type="button">GỠ PATH</button>
                     </div>
-                    <div class="host-sys-item">
-                        <div>
-                            <div><strong>Lệnh toàn cục (Global PATH)</strong></div>
-                            <div id="valPathStatus" class="host-muted">Đang kiểm tra...</div>
-                        </div>
-                        <div class="host-btn-group">
-                            <button id="btnInstallPath" class="btn-black" type="button">CÀI PATH</button>
-                            <button id="btnUninstallPath" class="btn-white" type="button">GỠ PATH</button>
-                        </div>
-                    </div>
-                    <pre id="hostLogBox" class="host-log-box" style="height:160px;"></pre>
-                </section>
-            </div>
+                </div>
+                <pre id="hostLogBox" class="host-log-box" style="height:200px;"></pre>
+            </section>
         </main>
     </div>
 

@@ -714,7 +714,7 @@ func handleHostConfig(w http.ResponseWriter, r *http.Request) {
 	req.Port = strconv.Itoa(portNum)
 	req.ShortlinkGateway = strings.TrimSpace(req.ShortlinkGateway)
 	if req.ShortlinkGateway == "" {
-		req.ShortlinkGateway = "https://s.wd.io.vn"
+		req.ShortlinkGateway = defaultShortlinkGateway
 	}
 
 	hostCtrl.Lock()

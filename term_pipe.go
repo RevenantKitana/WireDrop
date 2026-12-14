@@ -140,7 +140,7 @@ func printTerminalPipeHelp() {
 	fmt.Println()
 	fmt.Println("CÁC CỜ HỖ TRỢ CHO TERMINAL PIPE:")
 	fmt.Println("  -r, --rx           Chế độ Nhận (Receiver): Mở luồng lắng nghe stdout")
-	fmt.Println("  -s, --short        Ưu tiên rút gọn qua Gateway s.wd.io.vn")
+	fmt.Println("  -s, --short        Ưu tiên rút gọn qua Gateway wd.io.vn")
 	fmt.Println("  -w, --web          Mở phòng bằng trình duyệt web mặc định")
 	fmt.Println("  -q, --quiet        Tắt banner, chỉ in raw stream (tự động bật khi pipe |)")
 	fmt.Println("  -u, --url <addr>   Chỉ định địa chỉ WireDrop Server từ xa (mặc định: localhost:8080)")
@@ -148,9 +148,9 @@ func printTerminalPipeHelp() {
 	fmt.Println()
 	fmt.Println("VÍ DỤ TRUYỀN NHANH:")
 	fmt.Println("  wiredrop 88                        Mở prompt tương tác phát text/file")
-	fmt.Println("  wiredrop 88 -s                     Mở prompt phát với link rút gọn s.wd.io.vn")
+	fmt.Println("  wiredrop 88 -s                     Mở prompt phát với link rút gọn wd.io.vn")
 	fmt.Println("  wiredrop 88 -r                     Lắng nghe dữ liệu phòng 88 trên terminal (kèm Cheatsheet TX)")
-	fmt.Println("  wiredrop 88 -r -s                  Lắng nghe với Cheatsheet TX rút gọn s.wd.io.vn")
+	fmt.Println("  wiredrop 88 -r -s                  Lắng nghe với Cheatsheet TX rút gọn wd.io.vn")
 	fmt.Println("  cat script.sh | wiredrop 88        Pipe trực tiếp script vào phòng 88")
 	fmt.Println("  wiredrop 88 -r | bash              Hứng dữ liệu và thực thi trực tiếp qua bash")
 }
@@ -218,7 +218,7 @@ func runTerminalPipeCommand(args []string) {
 
 		targetURL := fmt.Sprintf("%s/%s%s", serverURL, opts.Slug, roleSuffix)
 		if opts.UseShortlink {
-			targetURL = fmt.Sprintf("https://s.wd.io.vn/%s%s", opts.Slug, roleSuffix)
+			targetURL = fmt.Sprintf("%s/%s%s", defaultShortlinkGateway, opts.Slug, roleSuffix)
 		}
 
 		fmt.Printf("[*] Đang mở trình duyệt: %s\n", targetURL)
@@ -291,7 +291,7 @@ func runTerminalSenderREPL(serverURL, slug string, useShortlink bool) {
 	var displayRxFile string
 
 	if useShortlink {
-		shortR, _ := registerShortlinkWithGateway("https://s.wd.io.vn", slug, serverURL)
+		shortR, _ := registerShortlinkWithGateway(defaultShortlinkGateway, slug, serverURL)
 		if shortR != "" {
 			displayRxWeb = shortR
 			displayRxCLI = fmt.Sprintf("curl -sL %s | sh", shortR)
@@ -542,7 +542,7 @@ func runTerminalReceiver(serverURL, slug string, isQuiet, useShortlink bool) {
 		var displayTxWeb string
 
 		if useShortlink {
-			_, shortS := registerShortlinkWithGateway("https://s.wd.io.vn", slug, serverURL)
+			_, shortS := registerShortlinkWithGateway(defaultShortlinkGateway, slug, serverURL)
 			if shortS != "" {
 				displayTxWeb = shortS
 			}

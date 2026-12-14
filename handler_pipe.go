@@ -998,7 +998,7 @@ func handleAPIShorten(w http.ResponseWriter, r *http.Request) {
 
 	gateway := os.Getenv("SHORTLINK_GATEWAY")
 	if gateway == "" {
-		gateway = "https://s.wd.io.vn"
+		gateway = defaultShortlinkGateway
 	}
 
 	shortR, shortS := registerShortlinkWithGateway(gateway, slug, destination)

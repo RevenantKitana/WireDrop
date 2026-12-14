@@ -20,7 +20,9 @@ import (
 	"time"
 )
 
-// EnvConfig lưu cấu hình đọc từ file .env
+const defaultShortlinkGateway = "https://wd.io.vn"
+
+// EnvConfig lưu cấu hình mặc định đính kèm trong file thực thi (có thể override qua .env/API nếu cần)
 type EnvConfig struct {
 	Port             string `json:"port"`
 	TunnelProtocol   string `json:"tunnel_protocol"`
@@ -28,12 +30,12 @@ type EnvConfig struct {
 	RoomTTLMinutes   int    `json:"room_ttl_minutes"`
 }
 
-// loadEnvFile tìm và đọc file .env
+// loadEnvFile khởi tạo cấu hình mặc định (không bắt buộc phải có file .env)
 func loadEnvFile(dir string) EnvConfig {
 	cfg := EnvConfig{
 		Port:             "8080",
 		TunnelProtocol:   "http2",
-		ShortlinkGateway: "https://s.wd.io.vn",
+		ShortlinkGateway: defaultShortlinkGateway,
 		RoomTTLMinutes:   120,
 	}
 
@@ -90,7 +92,7 @@ func saveEnvFile(dir string, cfg EnvConfig) error {
 	}
 	gw := cfg.ShortlinkGateway
 	if gw == "" {
-		gw = "https://s.wd.io.vn"
+		gw = defaultShortlinkGateway
 	}
 	ttlMins := cfg.RoomTTLMinutes
 	if ttlMins <= 0 {

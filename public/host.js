@@ -168,14 +168,6 @@
             : `Chưa cài (Sẽ cài vào: ${snap.path_target})`;
         $("btnInstallPath").disabled = !!snap.path_installed;
         $("btnUninstallPath").disabled = !snap.path_installed;
-
-        if (!configLoadedOnce && snap.config) {
-            configLoadedOnce = true;
-            $("cfgPort").value = snap.config.port || "8080";
-            $("cfgTTL").value = snap.config.room_ttl_minutes || 120;
-            $("cfgProto").value = snap.config.tunnel_protocol || "http2";
-            $("cfgGateway").value = snap.config.shortlink_gateway || "https://s.wd.io.vn";
-        }
     }
 
     async function refreshRooms() {
@@ -350,28 +342,6 @@
     });
 
     $("btnRefreshRooms").addEventListener("click", refreshRooms);
-
-    $("configForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const payload = {
-            port: $("cfgPort").value.trim(),
-            room_ttl_minutes: parseInt($("cfgTTL").value, 10) || 120,
-            tunnel_protocol: $("cfgProto").value,
-            shortlink_gateway: $("cfgGateway").value.trim()
-        };
-        const res = await fetch("/api/host/config", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) {
-            showToast("[LỖI LƯU] " + await res.text());
-            return;
-        }
-        const data = await res.json();
-        $("cfgNotice").textContent = data.port_changed ? "Đã lưu! Mở lại app để áp dụng PORT mới." : "Đã lưu .env thành công.";
-        showToast("[ĐÃ LƯU CẤU HÌNH .ENV]");
-    });
 
     $("btnInstallPath").addEventListener("click", async () => {
         const res = await fetch("/api/host/install", { method: "POST" });
